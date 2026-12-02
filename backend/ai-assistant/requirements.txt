@@ -1,0 +1,7 @@
+# SRS 1.4 / 11.1: Python 3.12, FastAPI, httpx, Anthropic SDK, official MCP SDK, pydantic.
+fastapi==0.165.0
+uvicorn==0.55.0
+httpx==0.29.0
+anthropic==2.16.0
+mcp==2.3.0
+pydantic==2.14.4
