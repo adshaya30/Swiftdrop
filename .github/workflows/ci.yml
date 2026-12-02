@@ -42,6 +42,35 @@ jobs:
       - name: Build production frontend
         run: npm run build
 
+  ai-assistant:
+    name: AI assistant tests and coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend/ai-assistant
+    env:
+      # Tests mock every service and the LLM; no key is used or needed.
+      LLM_PROVIDER: mock
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            backend/ai-assistant/requirements.txt
+            backend/ai-assistant/requirements-dev.txt
+
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: Run tests with coverage (FR-AI, AT-33, AT-34)
+        run: python -m pytest --cov=app --cov-report=term-missing --cov-fail-under=70
+
   backend:
     name: Backend - ${{ matrix.service }}
     runs-on: ubuntu-latest

@@ -29,6 +29,8 @@ flowchart TD
         TRACKING["tracking-service:8085\n(Spring Boot 3.5.16)\nExposed: 127.0.0.1:8085"]
         NOTIF["notification-service:8086\n(Spring Boot 3.5.16)\nExposed: 127.0.0.1:8086"]
 
+        AI["ai-assistant:8000\n(Python 3.12, FastAPI, SRS 11)\nNot published"]
+
         MOCK_MCH["mock-merchant:9000\n(Profile: demo)\nExposed: 127.0.0.1:9090"]
 
         subgraph DataTier["Data & Message Backing Services"]
@@ -50,6 +52,12 @@ flowchart TD
     GW -->|/api/v1/courier/**, /admin/deliveries/**| DELIVERY
     GW -->|/api/v1/public/tracking/**| TRACKING
     GW -->|/api/v1/merchant/webhook/**| NOTIF
+    GW -->|/api/v1/assistant/**, /mcp| AI
+
+    AI -->|GET /api/v1/public/tracking/**| TRACKING
+    AI -->|POST /api/v1/public/quotes, GET /api/v1/public/districts| PRICING
+    AI -->|GET /api/v1/customer/parcels (user token)| PARCEL
+    AI -.->|HTTPS, only when LLM_PROVIDER=anthropic| LLMAPI["Anthropic API (external)"]
 
     AUTH --> PG
     PARCEL --> PG

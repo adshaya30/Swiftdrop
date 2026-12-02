@@ -4,6 +4,7 @@
 # DEP-004: `docker compose up -d --build` starts the whole system.
 # DEP-005: Healthy order: postgres + rabbitmq → mailpit → 6 backend services
 #          → frontend → api-gateway. Backend services do not depend on each other.
+#          ai-assistant (SRS 11) starts on its own; nothing depends on it.
 # DEP-006: Named volumes pgdata and rabbitmqdata survive `docker compose down`.
 # DEP-007: Only the gateway (8080) is published for users; all others bind to 127.0.0.1.
 #
@@ -443,6 +444,41 @@ services:
       timeout: 5s
       retries: 12
       start_period: 40s
+    restart: unless-stopped
+    networks:
+      - swiftdrop-net
+
+  # ── AI Delivery Assistant (SRS 11) ─────────────────────────────────────────
+  # Reached only through the gateway (/api/v1/assistant/**, /mcp); port 8000 is
+  # not published. It does not wait for the Java services: tools degrade to
+  # neutral "could not retrieve" texts until they are up. The gateway does not
+  # depend on it: without it, assistant routes answer 503 ASSISTANT_UNAVAILABLE.
+  # ANTHROPIC_API_KEY comes only from .env and may be empty (mock provider).
+
+  ai-assistant:
+    build:
+      context: backend/ai-assistant/
+      dockerfile: Dockerfile
+    image: swiftdrop/ai-assistant:1.0.0
+    environment:
+      TZ: UTC
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      TRACKING_SERVICE_URL: http://tracking-service:8085
+      PRICING_SERVICE_URL: http://pricing-service:8083
+      PARCEL_SERVICE_URL: http://parcel-service:8082
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      LLM_MODEL: ${LLM_MODEL:-claude-haiku-5-5}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MAX_TOOL_ITERATIONS: ${AI_MAX_TOOL_ITERATIONS:-5}
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-600}
+      AI_HISTORY_LIMIT: ${AI_HISTORY_LIMIT:-10}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
     restart: unless-stopped
     networks:
       - swiftdrop-net
