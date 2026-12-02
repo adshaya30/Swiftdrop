@@ -224,6 +224,7 @@ def quote_args(**overrides) -> dict:
 
 
 @pytest.mark.req("FR-AI-004")
+@pytest.mark.req("FR-AI-012")
 @respx.mock
 async def test_quote_success_assumes_small_and_formats_lkr(registry, clients) -> None:
     respx.get(DISTRICTS_URL).respond(200, json=DISTRICTS)

@@ -85,6 +85,7 @@ async def test_where_is_without_number_asks_for_the_tracking_number(clients) -> 
 
 
 @pytest.mark.req("FR-AI-004")
+@pytest.mark.req("AT-33")
 @respx.mock
 async def test_flow_11_4_asks_origin_then_quotes_650(clients) -> None:
     respx.get(DISTRICTS_URL).respond(200, json=DISTRICTS)
@@ -279,6 +280,7 @@ def test_wrap_tool_result_escapes_the_closing_tag() -> None:
 
 
 @pytest.mark.req("FR-AI-003")
+@pytest.mark.req("FR-AI-012")
 @pytest.mark.parametrize("rule", [
     "must come from tool results",  # FR-AI-003 grounding
     "Never guess, estimate or invent them",
