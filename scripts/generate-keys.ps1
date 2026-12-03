@@ -45,6 +45,15 @@ docker run --rm `
 
 if ($LASTEXITCODE -ne 0) { throw "Failed to derive public key" }
 
+# The auth container runs as UID/GID 10001. Keep the private key group-readable
+# only so that the non-root app process can load it from the read-only bind mount.
+docker run --rm --entrypoint sh `
+    -v "${keysDirDocker}:/keys" `
+    alpine/openssl `
+    -c "chgrp 10001 /keys/swiftdrop_private.pem && chmod 640 /keys/swiftdrop_private.pem"
+
+if ($LASTEXITCODE -ne 0) { throw "Failed to set private key container permissions" }
+
 Write-Host "Done. Keys written to $keysDir"
 Write-Host "  Private: $privateKey"
 Write-Host "  Public:  $publicKey"

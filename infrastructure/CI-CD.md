@@ -1,18 +1,19 @@
 # SwiftDrop CI/CD Pipeline
 
-SwiftDrop's initial GitHub Actions workflow is stored at `.github/workflows/ci.yml`. It runs continuous integration checks only. It does not publish container images, deploy services, start the application stack, or access the developer's local machine.
+SwiftDrop's pull-request/branch validation workflow is stored at `.github/workflows/ci.yml`. Release image publishing is prepared in `.github/workflows/publish-ghcr.yml`; `.github/workflows/deploy-azure-vm.yml` can deploy only after a successful image-publish workflow and approval by the protected `production` GitHub Environment.
 
 ## Triggers
 
-The workflow runs on pushes to `main` and `develop`, and on pull requests targeting either branch. The current checkout does not contain Git repository metadata, so the existing branch names could not be inspected here. GitHub will run the workflow only for configured branches that exist in the hosted repository.
+The workflow runs on pushes to `main`, `develop`, and `fix/gate1`, and on pull requests targeting `main` or `develop`. Confirm branch protection/check names in the GitHub repository settings before relying on them for release approval.
 
 ## Jobs
 
-- **Frontend lint and build** — Uses Node.js 24 and `npm ci` with `frontend/package-lock.json`, then runs the existing `npm run lint` and `npm run build` scripts.
-- **Backend matrix** — Builds and runs `verify` for each of the seven existing Maven projects: the API gateway and six microservices. It uses Java 21, each service's Maven wrapper, and Maven dependency caching. A temporary PostgreSQL 17 service with trust authentication supports the current Spring Boot context smoke tests; it is isolated to the runner and contains no project or production data. Matrix fail-fast is disabled so results are reported for every service.
-- **Compose validation** — Runs `docker compose config --quiet` against the root `compose.yaml`. Compose interpolation values are generated in the runner environment for this syntax check only. This job does not start containers or write a `.env` file.
+- **Frontend** — Uses Node.js 24 and `npm ci`, then runs lint, the full Vitest suite, coverage, and the production build.
+- **AI assistant** — Uses Python 3.12 and runs the Chat assistant tests with coverage in mock-provider mode; no API key is used.
+- **Backend matrix** — Builds and runs `verify` for each of the seven Java projects: the API gateway and six microservices. It uses Java 21 and a temporary PostgreSQL 16 service on the runner. Matrix fail-fast is disabled so results are reported for every service.
+- **Compose validation** — Checks both the development Compose stack (including Mailpit) and production stack (excluding Mailpit) with generated fake values. It does not start containers or write a `.env` file.
 
-The workflow grants only `contents: read`. It contains no application credentials and has no publishing or deployment steps.
+The CI workflow grants only `contents: read`. It contains no application credentials and has no publishing or deployment steps.
 
 ## Viewing results
 
@@ -20,4 +21,4 @@ After the workflow is pushed to GitHub, open the repository's **Actions** tab, s
 
 ## Future publishing and deployment
 
-Docker image publishing can be added later as a separate job, for example on a version tag. That job would build images from the existing Dockerfiles, authenticate to a selected registry using GitHub Actions secrets or an approved identity-based flow, and request only the additional package permissions it needs. Deployment can then be added as a separate, environment-protected workflow with environment-specific credentials and approval rules. Neither capability is enabled in this initial pipeline.
+The GHCR workflow runs only on `v*` tags, requires the tagged commit to be on `main` and have a successful `ci.yml` run for that exact commit, builds nine images (including `ai-assistant`), and uses the automatically provided `GITHUB_TOKEN` with `packages: write`. It publishes immutable release tags. The Azure workflow uses pinned SSH host verification and the protected `production` Environment. Repository Environment secrets and the VM's read-only GHCR authentication still need manual configuration. See [deployment readiness](../docs/DEPLOYMENT_READINESS.md) for the manual setup steps and test status.

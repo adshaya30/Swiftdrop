@@ -25,6 +25,7 @@ param(
 $TotalTests = 0
 $PassedTests = 0
 $FailedTests = 0
+$SkippedTests = 0
 
 function Report-Pass($step, $desc) {
     $script:TotalTests++
@@ -43,24 +44,33 @@ function Report-Fail($step, $desc, $owner, $detail) {
 }
 
 function Report-Skip($step, $desc, $reason) {
+    $script:TotalTests++
+    $script:SkippedTests++
     Write-Host "  [SKIP] $step`: $desc ($reason)" -ForegroundColor Gray
 }
 
 # Read secrets from .env if present
-$BootstrapPass = "Password123!"
-$DemoPass = "Password123!"
+$BootstrapPass = $env:BOOTSTRAP_ADMIN_PASSWORD
+$DemoPass = $env:DEMO_USER_PASSWORD
 $envPath = Join-Path $PSScriptRoot "..\..\.env"
 if (Test-Path $envPath) {
     Get-Content $envPath | ForEach-Object {
-        if ($_ -match "^BOOTSTRAP_ADMIN_PASSWORD=(.+)") { $BootstrapPass = $matches[1] }
-        if ($_ -match "^DEMO_USER_PASSWORD=(.+)") { $DemoPass = $matches[1] }
+        if (-not $BootstrapPass -and $_ -match "^BOOTSTRAP_ADMIN_PASSWORD=(.+)") { $BootstrapPass = $matches[1] }
+        if (-not $DemoPass -and $_ -match "^DEMO_USER_PASSWORD=(.+)") { $DemoPass = $matches[1] }
     }
+}
+if (-not $BootstrapPass -or -not $DemoPass) {
+    throw "Set BOOTSTRAP_ADMIN_PASSWORD and DEMO_USER_PASSWORD in the isolated test environment or process environment."
 }
 
 $Timestamp = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
 $RandomSuffix = Get-Random -Minimum 1000 -Maximum 9999
 $CustomerEmail = "smoke_cust_${Timestamp}_${RandomSuffix}@example.com"
-$CustomerPass = "Password123!"
+$randomBytes = New-Object byte[] 18
+$randomGenerator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$randomGenerator.GetBytes($randomBytes)
+$randomGenerator.Dispose()
+$CustomerPass = "S$([BitConverter]::ToString($randomBytes).Replace('-', '').ToLowerInvariant())!9"
 
 Write-Host "=================================================================" -ForegroundColor Cyan
 Write-Host "  Starting SwiftDrop Full-Stack Smoke Test ($BaseUrl)" -ForegroundColor Cyan
@@ -361,12 +371,13 @@ Write-Host "=================================================================" -
 Write-Host "  Total checks run: $TotalTests"
 Write-Host "  Passed:           $PassedTests" -ForegroundColor Green
 Write-Host "  Failed:           $FailedTests" -ForegroundColor Red
+Write-Host "  Skipped:          $SkippedTests" -ForegroundColor Yellow
 
-if ($FailedTests -eq 0) {
+if ($FailedTests -eq 0 -and $SkippedTests -eq 0) {
     Write-Host "`n>>> ALL SMOKE TEST CHECKS PASSED SUCCESSFULLY! <<<`n" -ForegroundColor Green
     exit 0
 } else {
-    Write-Host "`n>>> SMOKE TEST FAILED WITH $FailedTests ERROR(S) <<<`n" -ForegroundColor Red
+    Write-Host "`n>>> SMOKE TEST INCOMPLETE: $FailedTests failure(s), $SkippedTests skipped check(s) <<<`n" -ForegroundColor Red
     exit 1
 }
 

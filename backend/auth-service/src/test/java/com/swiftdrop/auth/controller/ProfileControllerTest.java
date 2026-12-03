@@ -2,6 +2,7 @@ package com.swiftdrop.auth.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swiftdrop.auth.config.SecurityConfig;
+import com.swiftdrop.auth.security.DefaultSecurityRules;
 import com.swiftdrop.auth.profile.controller.ProfileController;
 import com.swiftdrop.auth.profile.dto.ChangePasswordRequest;
 import com.swiftdrop.auth.profile.dto.UpdateProfileRequest;
@@ -35,7 +36,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(ProfileController.class)
-@Import({SecurityConfig.class, JwtAuthenticationFilter.class, GlobalExceptionHandler.class})
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class, GlobalExceptionHandler.class, DefaultSecurityRules.class})
 @DisplayName("ProfileController MockMvc Tests")
 class ProfileControllerTest {
 
@@ -105,7 +106,7 @@ class ProfileControllerTest {
         mockMvc.perform(get("/api/v1/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
     }
 
     @Test
@@ -115,7 +116,7 @@ class ProfileControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer invalid-token"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
     }
 
     @Test
@@ -125,7 +126,7 @@ class ProfileControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer client-token"))
                 .andExpect(status().isForbidden())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
     }
 
     @Test

@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { ThemeProvider } from '@mui/material/styles';
 import { theme } from '../theme/theme';
 import { formatDateTime, formatDate, formatMoney, applyServerErrors } from '../utils/format';
-import { setAccessToken, getAccessToken, clearAccessToken, ApiError, apiRequest } from '../api/http';
+import { setAccessToken, getAccessToken, clearAccessToken, ApiError } from '../api/http';
 import { setAuthToken, getAuthToken } from '../api/axios';
 import StatusChip from '../components/StatusChip';
 import EmptyState from '../components/EmptyState';

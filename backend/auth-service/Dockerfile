@@ -21,8 +21,8 @@ ENV TZ=UTC
 RUN apk add --no-cache wget tzdata \
     && cp /usr/share/zoneinfo/UTC /etc/localtime \
     && echo "UTC" > /etc/timezone \
-    && addgroup -S app \
-    && adduser -S app -G app
+    && addgroup -S -g 10001 app \
+    && adduser -S -u 10001 -G app app
 
 WORKDIR /app
 COPY --from=build --chown=app:app /workspace/auth-service/target/auth-service-1.0.0.jar app.jar

@@ -1,0 +1,73 @@
+name: Deploy SwiftDrop to Azure VM
+
+on:
+  workflow_run:
+    workflows:
+      - Publish SwiftDrop images
+    types:
+      - completed
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swiftdrop-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy published release
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: production
+
+    steps:
+      - name: Validate published release tag
+        id: release
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
+            echo "The successful publish run is not associated with a supported release tag." >&2
+            exit 1
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy over pinned SSH
+        shell: bash
+        env:
+          AZURE_VM_HOST: ${{ secrets.AZURE_VM_HOST }}
+          AZURE_VM_USER: ${{ secrets.AZURE_VM_USER }}
+          AZURE_VM_SSH_PRIVATE_KEY: ${{ secrets.AZURE_VM_SSH_PRIVATE_KEY }}
+          AZURE_VM_KNOWN_HOSTS: ${{ secrets.AZURE_VM_KNOWN_HOSTS }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          : "${AZURE_VM_HOST:?Configure production Environment secret AZURE_VM_HOST}"
+          : "${AZURE_VM_USER:?Configure production Environment secret AZURE_VM_USER}"
+          : "${AZURE_VM_SSH_PRIVATE_KEY:?Configure production Environment secret AZURE_VM_SSH_PRIVATE_KEY}"
+          : "${AZURE_VM_KNOWN_HOSTS:?Configure production Environment secret AZURE_VM_KNOWN_HOSTS}"
+
+          ssh_dir="$RUNNER_TEMP/swiftdrop-ssh"
+          install -d -m 700 "$ssh_dir"
+          private_key="$ssh_dir/deploy_key"
+          known_hosts="$ssh_dir/known_hosts"
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$AZURE_VM_SSH_PRIVATE_KEY" > "$private_key"
+          printf '%s\n' "$AZURE_VM_KNOWN_HOSTS" > "$known_hosts"
+          chmod 600 "$private_key" "$known_hosts"
+
+          ssh \
+            -i "$private_key" \
+            -o BatchMode=yes \
+            -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$known_hosts" \
+            "$AZURE_VM_USER@$AZURE_VM_HOST" \
+            "bash /opt/swiftdrop/deploy/azure-vm-deploy.sh '$RELEASE_TAG'"

@@ -74,7 +74,7 @@ export function CancelOrderDialog({ open, order, onClose, onCancelled, onFailed 
           inputProps={{ 'aria-describedby': 'cancel-reason-count' }}
           FormHelperTextProps={{ id: 'cancel-reason-count' }}
         />
-        {mutation.isError && (
+        {mutation.isError && !['INVALID_STATUS_TRANSITION', 'CONCURRENT_UPDATE'].includes(mutation.error?.code) && (
           <Alert severity="error" sx={{ mt: 2 }} role="alert">{cancelErrorMessage(mutation.error)}</Alert>
         )}
       </DialogContent>

@@ -7,7 +7,7 @@
 #
 # Start:   docker compose -f compose.infra.yaml up -d
 # Stop:    docker compose -f compose.infra.yaml down
-# Reset:   docker compose -f compose.infra.yaml down -v
+# Data reset requires a separately reviewed backup and explicit operator action.
 # ============================================================
 
 networks:
@@ -33,7 +33,7 @@ services:
       TRACKING_DB_PASSWORD: ${TRACKING_DB_PASSWORD:?Set TRACKING_DB_PASSWORD in .env}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infrastructure/docker/postgres/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro

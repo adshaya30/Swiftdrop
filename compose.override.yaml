@@ -1,0 +1,41 @@
+# Automatically included by `docker compose` for local development.
+# Production passes its Compose files explicitly and does not load this file.
+services:
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped
+    networks:
+      - swiftdrop-net
+
+  auth-service:
+    depends_on:
+      mailpit:
+        condition: service_started
+
+  parcel-service:
+    depends_on:
+      mailpit:
+        condition: service_started
+
+  pricing-service:
+    depends_on:
+      mailpit:
+        condition: service_started
+
+  delivery-service:
+    depends_on:
+      mailpit:
+        condition: service_started
+
+  tracking-service:
+    depends_on:
+      mailpit:
+        condition: service_started
+
+  notification-service:
+    depends_on:
+      mailpit:
+        condition: service_started

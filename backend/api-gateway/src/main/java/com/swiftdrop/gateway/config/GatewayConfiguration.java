@@ -234,14 +234,19 @@ public class GatewayConfiguration {
         CorsConfiguration cors = new CorsConfiguration();
         String publicBaseUrl = environment.getProperty("PUBLIC_BASE_URL", "http://localhost:8080");
         cors.addAllowedOrigin(publicBaseUrl);
-        String frontendUrl = environment.getProperty("FRONTEND_URL");
-        if (frontendUrl != null && !frontendUrl.isBlank()) {
-            cors.addAllowedOrigin(frontendUrl);
+        String configuredOrigins = environment.getProperty("CORS_ALLOWED_ORIGINS", "");
+        for (String origin : configuredOrigins.split(",")) {
+            String trimmedOrigin = origin.trim();
+            if (!trimmedOrigin.isEmpty()) {
+                cors.addAllowedOrigin(trimmedOrigin);
+            }
         }
-        if (!cors.getAllowedOrigins().contains("http://localhost:5173")) {
+        if (environment.acceptsProfiles(Profiles.of("dev"))
+                && !cors.getAllowedOrigins().contains("http://localhost:5173")) {
             cors.addAllowedOrigin("http://localhost:5173");
         }
-        if (!cors.getAllowedOrigins().contains("http://127.0.0.1:5173")) {
+        if (environment.acceptsProfiles(Profiles.of("dev"))
+                && !cors.getAllowedOrigins().contains("http://127.0.0.1:5173")) {
             cors.addAllowedOrigin("http://127.0.0.1:5173");
         }
         cors.setAllowCredentials(true);

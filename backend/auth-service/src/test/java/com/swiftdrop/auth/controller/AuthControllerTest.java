@@ -14,6 +14,7 @@ import com.swiftdrop.auth.login.controller.AuthController;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swiftdrop.auth.config.SecurityConfig;
+import com.swiftdrop.auth.security.DefaultSecurityRules;
 import com.swiftdrop.auth.dto.request.LoginRequest;
 import com.swiftdrop.auth.dto.request.RegistrationRequest;
 import com.swiftdrop.auth.dto.response.LoginResponse;
@@ -47,7 +48,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(AuthController.class)
-@Import({SecurityConfig.class, GlobalExceptionHandler.class})
+@Import({SecurityConfig.class, GlobalExceptionHandler.class, DefaultSecurityRules.class})
 @DisplayName("AuthController MockMvc Tests")
 class AuthControllerTest {
 
