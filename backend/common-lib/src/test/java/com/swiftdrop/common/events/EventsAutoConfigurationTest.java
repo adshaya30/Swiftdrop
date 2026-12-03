@@ -37,17 +37,39 @@ class EventsAutoConfigurationTest {
     }
 
     @Test
-    @DisplayName("SRS 3.5: with RabbitMQ the topology is declared and publisher confirms and returns are on")
-    void topologyAndConfirms() {
+    @DisplayName("SRS 3.5: with RabbitMQ the topology is declared without publisher confirms")
+    void topologyWithoutPublisherConfirms() {
         withRabbit.run(ctx -> {
             assertThat(ctx).hasNotFailed();
             assertThat(ctx).hasSingleBean(Declarables.class);
+            assertThat(ctx).doesNotHaveBean("swiftDropPublisherConfirms");
             CachingConnectionFactory factory = ctx.getBean(CachingConnectionFactory.class);
-            assertThat(factory.isPublisherConfirms()).isTrue();
-            assertThat(factory.isPublisherReturns()).isTrue();
+            assertThat(factory.isPublisherConfirms()).isFalse();
+            assertThat(factory.isPublisherReturns()).isFalse();
             assertThat(ctx).hasSingleBean(EventConsumerSupport.class);
             assertThat(ctx).doesNotHaveBean(OutboxService.class);
         });
+    }
+
+    @Test
+    @DisplayName("SRS 3.5: publisher confirms require both database and transaction infrastructure")
+    void publisherConfirmsRequireOutboxInfrastructure() {
+        withRabbit.withBean(DataSource.class, () -> mock(DataSource.class)).run(ctx -> {
+            assertThat(ctx).hasNotFailed();
+            assertThat(ctx).doesNotHaveBean("swiftDropPublisherConfirms");
+            CachingConnectionFactory factory = ctx.getBean(CachingConnectionFactory.class);
+            assertThat(factory.isPublisherConfirms()).isFalse();
+            assertThat(factory.isPublisherReturns()).isFalse();
+        });
+
+        withRabbit.withBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class))
+                .run(ctx -> {
+                    assertThat(ctx).hasNotFailed();
+                    assertThat(ctx).doesNotHaveBean("swiftDropPublisherConfirms");
+                    CachingConnectionFactory factory = ctx.getBean(CachingConnectionFactory.class);
+                    assertThat(factory.isPublisherConfirms()).isFalse();
+                    assertThat(factory.isPublisherReturns()).isFalse();
+                });
     }
 
     @Test
@@ -62,6 +84,7 @@ class EventsAutoConfigurationTest {
                     assertThat(ctx).hasSingleBean(OutboxEventRepository.class);
                     assertThat(ctx).hasSingleBean(ProcessedEvents.class);
                     assertThat(ctx).doesNotHaveBean(OutboxPublisher.class);
+                    assertThat(ctx).doesNotHaveBean("swiftDropPublisherConfirms");
                 });
     }
 
@@ -74,6 +97,9 @@ class EventsAutoConfigurationTest {
                     assertThat(ctx).hasNotFailed();
                     assertThat(ctx).hasSingleBean(OutboxPublisher.class);
                     assertThat(ctx.getBean(OutboxPublisher.class).isRunning()).isTrue();
+                    CachingConnectionFactory factory = ctx.getBean(CachingConnectionFactory.class);
+                    assertThat(factory.isPublisherConfirms()).isTrue();
+                    assertThat(factory.isPublisherReturns()).isTrue();
                 });
     }
 }

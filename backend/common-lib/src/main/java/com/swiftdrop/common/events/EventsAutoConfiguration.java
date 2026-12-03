@@ -28,10 +28,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Events part of common-lib (SRS 3.4, 3.5). A service gets, with no extra wiring:
  * <ul>
  *   <li>with RabbitMQ: the {@link EventTopology} declarations (declared on every (re)connection, so a missing or down
- *       broker never stops start-up), publisher confirms and returns on the connection factory, the listener defaults
- *       of SRS 3.5 and {@link EventConsumerSupport};</li>
- *   <li>with a DataSource: {@link OutboxService}, {@link AuditEvents} and {@link ProcessedEvents};</li>
- *   <li>with both: the {@link OutboxPublisher} (idle in services that have no {@code outbox_events} table).</li>
+ *       broker never stops start-up), the listener defaults of SRS 3.5 and {@link EventConsumerSupport};</li>
+ *   <li>with a DataSource and transaction manager: {@link OutboxService}, {@link AuditEvents} and
+ *       {@link ProcessedEvents};</li>
+ *   <li>with a DataSource, transaction manager and RabbitMQ: publisher confirms and returns plus the
+ *       {@link OutboxPublisher} (idle in services that have no {@code outbox_events} table).</li>
  * </ul>
  */
 @AutoConfiguration(afterName = {
@@ -51,6 +52,7 @@ public class EventsAutoConfiguration {
     /** Publisher confirms and returns are required by the outbox publisher (SRS 3.5). */
     @Bean
     @ConditionalOnClass(CachingConnectionFactory.class)
+    @ConditionalOnBean({DataSource.class, PlatformTransactionManager.class, ConnectionFactory.class})
     static BeanPostProcessor swiftDropPublisherConfirms() {
         return new BeanPostProcessor() {
             @Override
