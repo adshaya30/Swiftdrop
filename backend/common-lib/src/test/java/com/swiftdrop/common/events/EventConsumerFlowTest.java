@@ -124,7 +124,8 @@ class EventConsumerFlowTest {
         connected().run(ctx -> {
             TestListener listener = ctx.getBean(TestListener.class);
             publish(body);
-            await().atMost(Duration.ofSeconds(20)).until(() -> listener.attempts.get() == 1);
+            // Wait until handle() returns after basicAck(), before closing the listener context.
+            await().atMost(Duration.ofSeconds(20)).until(() -> listener.completed.get() == 1);
         });
 
         // An unacknowledged message would return to the queue when the listener's channel closes.
@@ -264,6 +265,7 @@ class EventConsumerFlowTest {
     static class TestListener {
 
         final AtomicInteger attempts = new AtomicInteger();
+        final AtomicInteger completed = new AtomicInteger();
         volatile EventConsumerSupport.EventHandler behaviour = e -> { };
         private final EventConsumerSupport consumer;
 
@@ -277,6 +279,7 @@ class EventConsumerFlowTest {
                 attempts.incrementAndGet();
                 behaviour.handle(envelope);
             });
+            completed.incrementAndGet();
         }
     }
 }
