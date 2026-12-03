@@ -17,11 +17,11 @@ jobs:
       contents: read
       actions: read
     steps:
-      - name: Check out release source and main history
+      - name: Check out release source and develop history
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Require a version tag on main
+      - name: Require a version tag on develop
         shell: bash
         env:
           RELEASE_TAG: ${{ github.ref_name }}
@@ -33,9 +33,9 @@ jobs:
             echo "Release tag must use vMAJOR.MINOR.PATCH with an optional prerelease/build suffix." >&2
             exit 1
           fi
-          git fetch origin main
-          if ! git merge-base --is-ancestor "$RELEASE_SHA" origin/main; then
-            echo "Release tag must point to a commit already reachable from main." >&2
+          git fetch origin develop
+          if ! git merge-base --is-ancestor "$RELEASE_SHA" origin/develop; then
+            echo "Release tag must point to a commit already reachable from develop." >&2
             exit 1
           fi
 
@@ -44,9 +44,9 @@ jobs:
             --header "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${RELEASE_SHA}&status=success&per_page=100")"
           if ! jq -e --arg sha "$RELEASE_SHA" \
-            '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .conclusion == "success")] | length > 0' \
+            '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "develop" and .conclusion == "success")] | length > 0' \
             <<< "$runs" >/dev/null; then
-            echo "A successful CI run on main for this exact release commit is required before publishing." >&2
+            echo "A successful CI run on develop for this exact release commit is required before publishing." >&2
             exit 1
           fi
   publish:
