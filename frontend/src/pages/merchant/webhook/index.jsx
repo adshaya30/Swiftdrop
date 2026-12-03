@@ -191,7 +191,7 @@ export default function MerchantWebhookPage() {
         pending: String(data.pending ?? 0),
         succeeded24h: String(data.succeeded24h ?? 0),
       });
-    } catch (err) {
+    } catch {
       // If notification-service fails to answer, show "unavailable" without breaking the page
       setSummary({
         failed24h: 'unavailable',

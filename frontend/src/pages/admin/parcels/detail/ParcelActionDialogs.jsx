@@ -21,7 +21,7 @@ export const cancelSchema = z.object({
 
 /** FR-PAR-012, BR-16: reason PARCEL_DAMAGED or OTHER; the note is always required (5-500). */
 export const failSchema = z.object({
-  failureReason: z.enum(ADMIN_FAIL_REASONS, { errorMap: () => ({ message: 'Choose a reason' }) }),
+  failureReason: z.enum(ADMIN_FAIL_REASONS, { error: 'Choose a reason' }),
   note: z.string().trim().min(5, 'Enter at least 5 characters').max(500, 'Use at most 500 characters'),
 });
 

@@ -31,6 +31,7 @@ NC='\033[0m' # No Color
 TOTAL_TESTS=0
 PASSED_TESTS=0
 FAILED_TESTS=0
+SKIPPED_TESTS=0
 
 report_pass() {
     local step="$1"
@@ -58,27 +59,32 @@ report_skip() {
     local step="$1"
     local desc="$2"
     local reason="$3"
+    TOTAL_TESTS=$((TOTAL_TESTS + 1))
+    SKIPPED_TESTS=$((SKIPPED_TESTS + 1))
     echo -e "  [${YELLOW}SKIP${NC}] ${step}: ${desc} (${reason})"
 }
 
 # Read secrets from .env if present
-BOOTSTRAP_PASS="Password123!"
-DEMO_PASS="Password123!"
+BOOTSTRAP_PASS="${BOOTSTRAP_ADMIN_PASSWORD:-}"
+DEMO_PASS="${DEMO_USER_PASSWORD:-}"
 if [ -f "$ENV_FILE" ]; then
-    BOOTSTRAP_PASS_FROM_ENV=$(grep -E '^BOOTSTRAP_ADMIN_PASSWORD=' "$ENV_FILE" | cut -d '=' -f2- || true)
-    if [ -n "$BOOTSTRAP_PASS_FROM_ENV" ]; then
-        BOOTSTRAP_PASS="$BOOTSTRAP_PASS_FROM_ENV"
+    if [ -z "$BOOTSTRAP_PASS" ]; then
+        BOOTSTRAP_PASS=$(grep -E '^BOOTSTRAP_ADMIN_PASSWORD=' "$ENV_FILE" | cut -d '=' -f2- || true)
     fi
-    DEMO_PASS_FROM_ENV=$(grep -E '^DEMO_USER_PASSWORD=' "$ENV_FILE" | cut -d '=' -f2- || true)
-    if [ -n "$DEMO_PASS_FROM_ENV" ]; then
-        DEMO_PASS="$DEMO_PASS_FROM_ENV"
+    if [ -z "$DEMO_PASS" ]; then
+        DEMO_PASS=$(grep -E '^DEMO_USER_PASSWORD=' "$ENV_FILE" | cut -d '=' -f2- || true)
     fi
+fi
+
+if [ -z "$BOOTSTRAP_PASS" ] || [ -z "$DEMO_PASS" ]; then
+    echo "ERROR: Set BOOTSTRAP_ADMIN_PASSWORD and DEMO_USER_PASSWORD in the isolated test environment or process environment." >&2
+    exit 1
 fi
 
 TIMESTAMP=$(date +%s)
 RANDOM_SUFFIX=$((RANDOM % 9000 + 1000))
 CUSTOMER_EMAIL="smoke_cust_${TIMESTAMP}_${RANDOM_SUFFIX}@example.com"
-CUSTOMER_PASS="Password123!"
+CUSTOMER_PASS="S$(openssl rand -hex 18)!9"
 
 echo -e "\n${BLUE}=================================================================${NC}"
 echo -e "${BLUE}  Starting SwiftDrop Full-Stack Smoke Test (${BASE_URL})${NC}"
@@ -485,12 +491,13 @@ echo -e "${BLUE}================================================================
 echo -e "  Total checks run: ${TOTAL_TESTS}"
 echo -e "  Passed:           ${GREEN}${PASSED_TESTS}${NC}"
 echo -e "  Failed:           ${RED}${FAILED_TESTS}${NC}"
+echo -e "  Skipped:          ${YELLOW}${SKIPPED_TESTS}${NC}"
 
-if [ "$FAILED_TESTS" -eq 0 ]; then
+if [ "$FAILED_TESTS" -eq 0 ] && [ "$SKIPPED_TESTS" -eq 0 ]; then
     echo -e "\n${GREEN}>>> ALL SMOKE TEST CHECKS PASSED SUCCESSFULLY! <<<${NC}\n"
     exit 0
 else
-    echo -e "\n${RED}>>> SMOKE TEST FAILED WITH ${FAILED_TESTS} ERROR(S) - SEE DETAILS ABOVE <<<${NC}\n"
+    echo -e "\n${RED}>>> SMOKE TEST INCOMPLETE: ${FAILED_TESTS} failure(s), ${SKIPPED_TESTS} skipped check(s) <<<${NC}\n"
     exit 1
 fi
 

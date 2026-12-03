@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
@@ -14,8 +14,6 @@ import { tokens } from '../../../theme/theme';
 export default function AuthCallbackPage() {
   const { refresh } = useAuth();
   const navigate = useNavigate();
-  const [error, setError] = useState(false);
-
   useEffect(() => {
     let isMounted = true;
 
@@ -36,9 +34,8 @@ export default function AuthCallbackPage() {
         } else {
           navigate('/login?error=google_failed', { replace: true });
         }
-      } catch (err) {
+      } catch {
         if (!isMounted) return;
-        setError(true);
         navigate('/login?error=google_failed', { replace: true });
       }
     }

@@ -84,8 +84,12 @@ async function executeSingleFlightRefresh() {
 
 /**
  * Standard API request wrapper.
+ *
+ * skipAuthRefresh: a 401 is returned to the caller as an ApiError without the
+ * refresh-and-redirect-to-/login flow. Used by the AI assistant widget (FR-AI-010),
+ * which anonymous visitors use on every page and which must never redirect them.
  */
-export async function apiRequest(method, path, { body, query, headers = {}, idempotencyKey } = {}) {
+export async function apiRequest(method, path, { body, query, headers = {}, idempotencyKey, skipAuthRefresh = false } = {}) {
   let url = `${getBaseUrl()}${path}`;
   if (query && Object.keys(query).length > 0) {
     const params = new URLSearchParams();
@@ -136,7 +140,7 @@ export async function apiRequest(method, path, { body, query, headers = {}, idem
 
   // Check 401 for token expiry & retry-once (skip auth endpoints)
   const isAuthPath = path.includes('/auth/refresh') || path.includes('/auth/login') || path.includes('/auth/register');
-  if (response.status === 401 && !isAuthPath) {
+  if (response.status === 401 && !isAuthPath && !skipAuthRefresh) {
     const clone = response.clone();
     let errJson = null;
     try {

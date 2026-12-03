@@ -2,10 +2,12 @@
 # compose.yaml  –  Full-Stack SwiftDrop Deployment
 # ============================================================
 # DEP-004: `docker compose up -d --build` starts the whole system.
-# DEP-005: Healthy order: postgres + rabbitmq → mailpit → 6 backend services
-#          → frontend → api-gateway. Backend services do not depend on each other.
+# DEP-005: Healthy order: postgres + rabbitmq → 6 backend services
+#          → frontend → api-gateway. Development Mailpit is in compose.override.yaml.
+#          ai-assistant starts independently; nothing depends on it.
 # DEP-006: Named volumes pgdata and rabbitmqdata survive `docker compose down`.
-# DEP-007: Only the gateway (8080) is published for users; all others bind to 127.0.0.1.
+# DEP-007: User traffic enters through loopback gateway locally or Caddy in production;
+#          databases, brokers, and application service ports bind to 127.0.0.1.
 #
 # NOTE: Use compose.infra.yaml during development (runs only postgres, rabbitmq, mailpit).
 # ============================================================
@@ -35,7 +37,7 @@ services:
       TRACKING_DB_PASSWORD: ${TRACKING_DB_PASSWORD:?Set TRACKING_DB_PASSWORD in .env}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?Set NOTIFICATION_DB_PASSWORD in .env}
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infrastructure/docker/postgres/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
@@ -69,15 +71,6 @@ services:
     networks:
       - swiftdrop-net
 
-  mailpit:
-    image: axllent/mailpit
-    ports:
-      - "127.0.0.1:1025:1025"
-      - "127.0.0.1:8025:8025"
-    restart: unless-stopped
-    networks:
-      - swiftdrop-net
-
   # ── Backend Services ────────────────────────────────────────────────────────
   # DEP-001: Build context is backend/; dockerfile is <service>/Dockerfile.
   # DEP-003: Images tagged swiftdrop/<service>:1.0.0 and latest.
@@ -88,7 +81,7 @@ services:
     build:
       context: backend/
       dockerfile: auth-service/Dockerfile
-    image: swiftdrop/auth-service:1.0.0
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/auth-service:${IMAGE_TAG:-1.0.0}
     environment:
       TZ: UTC
       SERVER_PORT: "8081"
@@ -131,8 +124,6 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-      mailpit:
-        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8081/actuator/health/readiness"]
       interval: 10s
@@ -147,7 +138,7 @@ services:
     build:
       context: backend/
       dockerfile: parcel-service/Dockerfile
-    image: swiftdrop/parcel-service:1.0.0
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/parcel-service:${IMAGE_TAG:-1.0.0}
     environment:
       TZ: UTC
       SERVER_PORT: "8082"
@@ -176,8 +167,6 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-      mailpit:
-        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8082/actuator/health/readiness"]
       interval: 10s
@@ -192,7 +181,7 @@ services:
     build:
       context: backend/
       dockerfile: pricing-service/Dockerfile
-    image: swiftdrop/pricing-service:1.0.0
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/pricing-service:${IMAGE_TAG:-1.0.0}
     environment:
       TZ: UTC
       SERVER_PORT: "8083"
@@ -219,8 +208,6 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-      mailpit:
-        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8083/actuator/health/readiness"]
       interval: 10s
@@ -235,7 +222,7 @@ services:
     build:
       context: backend/
       dockerfile: delivery-service/Dockerfile
-    image: swiftdrop/delivery-service:1.0.0
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/delivery-service:${IMAGE_TAG:-1.0.0}
     environment:
       TZ: UTC
       SERVER_PORT: "8084"
@@ -264,8 +251,6 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-      mailpit:
-        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8084/actuator/health/readiness"]
       interval: 10s
@@ -280,7 +265,7 @@ services:
     build:
       context: backend/
       dockerfile: tracking-service/Dockerfile
-    image: swiftdrop/tracking-service:1.0.0
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/tracking-service:${IMAGE_TAG:-1.0.0}
     environment:
       TZ: UTC
       SERVER_PORT: "8085"
@@ -305,8 +290,6 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-      mailpit:
-        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8085/actuator/health/readiness"]
       interval: 10s
@@ -321,7 +304,7 @@ services:
     build:
       context: backend/
       dockerfile: notification-service/Dockerfile
-    image: swiftdrop/notification-service:1.0.0
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/notification-service:${IMAGE_TAG:-1.0.0}
     environment:
       TZ: UTC
       SERVER_PORT: "8086"
@@ -361,8 +344,6 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-      mailpit:
-        condition: service_started
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8086/actuator/health/readiness"]
       interval: 10s
@@ -379,7 +360,7 @@ services:
     build:
       context: frontend/
       dockerfile: Dockerfile
-    image: swiftdrop/frontend:1.0.0
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/frontend:${IMAGE_TAG:-1.0.0}
     environment:
       TZ: UTC
     ports:
@@ -409,13 +390,13 @@ services:
 
   # ── API Gateway ─────────────────────────────────────────────────────────────
   # DEP-005: Gateway healthcheck uses management port 8090, never 8080.
-  # DEP-007: Only the gateway exposes port 8080 to external users (no 127.0.0.1 binding).
+  # DEP-007: The gateway binds to loopback; the production Caddy proxy is the public entrypoint.
 
   api-gateway:
     build:
       context: backend/
       dockerfile: api-gateway/Dockerfile
-    image: swiftdrop/api-gateway:1.0.0
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/api-gateway:${IMAGE_TAG:-1.0.0}
     environment:
       TZ: UTC
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
@@ -431,8 +412,9 @@ services:
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       HSTS_ENABLED: ${HSTS_ENABLED:-false}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
       # Management port 8090 is NEVER published (DEP-007).
     depends_on:
       frontend:
@@ -443,6 +425,41 @@ services:
       timeout: 5s
       retries: 12
       start_period: 40s
+    restart: unless-stopped
+    networks:
+      - swiftdrop-net
+
+  # ── AI Delivery Assistant (SRS 11) ─────────────────────────────────────────
+  # Reached only through the gateway (/api/v1/assistant/**, /mcp); port 8000 is
+  # not published. It does not wait for the Java services: tools degrade to
+  # neutral "could not retrieve" texts until they are up. The gateway does not
+  # depend on it: without it, assistant routes answer 503 ASSISTANT_UNAVAILABLE.
+  # ANTHROPIC_API_KEY comes only from .env and may be empty (mock provider).
+
+  ai-assistant:
+    build:
+      context: backend/ai-assistant/
+      dockerfile: Dockerfile
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/ai-assistant:${IMAGE_TAG:-1.0.0}
+    environment:
+      TZ: UTC
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      TRACKING_SERVICE_URL: http://tracking-service:8085
+      PRICING_SERVICE_URL: http://pricing-service:8083
+      PARCEL_SERVICE_URL: http://parcel-service:8082
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      LLM_MODEL: ${LLM_MODEL:-claude-haiku-5-5}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      AI_MAX_TOOL_ITERATIONS: ${AI_MAX_TOOL_ITERATIONS:-5}
+      AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-600}
+      AI_HISTORY_LIMIT: ${AI_HISTORY_LIMIT:-10}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
     restart: unless-stopped
     networks:
       - swiftdrop-net

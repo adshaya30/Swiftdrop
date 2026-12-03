@@ -14,6 +14,7 @@ import com.swiftdrop.auth.login.controller.AuthController;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.swiftdrop.auth.config.SecurityConfig;
+import com.swiftdrop.auth.security.DefaultSecurityRules;
 import com.swiftdrop.auth.users.dto.*;
 import com.swiftdrop.auth.users.controller.AdminUserController;
 import com.swiftdrop.auth.users.service.AdminUserService;
@@ -49,7 +50,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(AdminUserController.class)
-@Import({SecurityConfig.class, JwtAuthenticationFilter.class, GlobalExceptionHandler.class})
+@Import({SecurityConfig.class, JwtAuthenticationFilter.class, GlobalExceptionHandler.class, DefaultSecurityRules.class})
 @DisplayName("TST-020: AdminUserController MockMvc Tests")
 class AdminUserControllerTest {
 

@@ -6,6 +6,7 @@ import CssBaseline from '@mui/material/CssBaseline';
 import { theme } from './theme/theme';
 import { AuthProvider } from './context/AuthContext';
 import AppRouter from './routes/Router';
+import AssistantMount from './components/assistant/AssistantMount';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,6 +26,8 @@ export function App() {
         <BrowserRouter>
           <AuthProvider>
             <AppRouter />
+            {/* FR-AI-010: one assistant on every page and layout, outside the routes. */}
+            <AssistantMount />
           </AuthProvider>
         </BrowserRouter>
       </ThemeProvider>

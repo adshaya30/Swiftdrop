@@ -1,0 +1,15 @@
+# Only requirements.txt and app/ are copied into the image.
+.venv/
+**/__pycache__/
+**/*.pyc
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+tests/
+requirements-dev.txt
+pytest.ini
+README.md
+.env
+.env.*
+*.log

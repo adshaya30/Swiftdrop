@@ -32,6 +32,10 @@ spring:
     properties:
       mail:
         smtp:
+          auth: ${SMTP_AUTH:false}
+          starttls:
+            enable: ${SMTP_STARTTLS_ENABLE:false}
+            required: ${SMTP_STARTTLS_REQUIRED:false}
           connectiontimeout: 5000
           timeout: 10000
           writetimeout: 10000

@@ -1,0 +1,124 @@
+name: Publish SwiftDrop images
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-release:
+    name: Validate release tag and source
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out release source and main history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Require a version tag on main
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
+            echo "Release tag must use vMAJOR.MINOR.PATCH with an optional prerelease/build suffix." >&2
+            exit 1
+          fi
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$RELEASE_SHA" origin/main; then
+            echo "Release tag must point to a commit already reachable from main." >&2
+            exit 1
+          fi
+
+          runs="$(curl --fail --silent --show-error \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${RELEASE_SHA}&status=success&per_page=100")"
+          if ! jq -e --arg sha "$RELEASE_SHA" \
+            '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .conclusion == "success")] | length > 0' \
+            <<< "$runs" >/dev/null; then
+            echo "A successful CI run on main for this exact release commit is required before publishing." >&2
+            exit 1
+          fi
+  publish:
+    name: Publish ${{ matrix.image }}
+    needs: validate-release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - image: api-gateway
+            context: backend
+            file: backend/api-gateway/Dockerfile
+          - image: auth-service
+            context: backend
+            file: backend/auth-service/Dockerfile
+          - image: parcel-service
+            context: backend
+            file: backend/parcel-service/Dockerfile
+          - image: pricing-service
+            context: backend
+            file: backend/pricing-service/Dockerfile
+          - image: delivery-service
+            context: backend
+            file: backend/delivery-service/Dockerfile
+          - image: tracking-service
+            context: backend
+            file: backend/tracking-service/Dockerfile
+          - image: notification-service
+            context: backend
+            file: backend/notification-service/Dockerfile
+          - image: ai-assistant
+            context: backend/ai-assistant
+            file: backend/ai-assistant/Dockerfile
+          - image: frontend
+            context: frontend
+            file: frontend/Dockerfile
+
+    steps:
+      - name: Check out tagged source
+        uses: actions/checkout@v7
+
+      - name: Normalize GHCR image namespace
+        shell: bash
+        run: echo "IMAGE_PREFIX=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Authenticate to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish immutable release image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          platforms: linux/amd64
+          tags: ${{ env.IMAGE_PREFIX }}/${{ matrix.image }}:${{ github.ref_name }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}

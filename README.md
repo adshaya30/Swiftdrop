@@ -19,7 +19,8 @@ SwiftDrop is a full-featured parcel delivery and courier management platform des
 9. [Smoke Test Across the Stack](#9-smoke-test-across-the-stack)
 10. [Troubleshooting](#10-troubleshooting)
 11. [Kubernetes (Bonus Scope)](#11-kubernetes-bonus-scope)
-12. [Project Reference Documentation](#12-project-reference-documentation)
+12. [AI Delivery Assistant (SRS 11)](#12-ai-delivery-assistant-srs-11)
+13. [Project Reference Documentation](#13-project-reference-documentation)
 
 ---
 
@@ -186,6 +187,7 @@ Only the **API Gateway** is published on `0.0.0.0` for external user traffic. Al
 | **Delivery Service (Direct)** | `127.0.0.1:8084` | Direct service port (local debugging) |
 | **Tracking Service (Direct)**| `127.0.0.1:8085` | Direct service port (local debugging) |
 | **Notification Service** | `127.0.0.1:8086` | Direct service port (local debugging) |
+| **AI Assistant** | Not published (container port 8000) | Use the gateway: `http://localhost:8080/api/v1/assistant/chat` and `http://localhost:8080/mcp` |
 | **Swagger UI (When Enabled)**| `http://localhost:<service-port>/swagger-ui.html` | Enabled when `SWAGGER_ENABLED=true` |
 
 > [!WARNING]
@@ -357,7 +359,72 @@ A comprehensive automated smoke test script validates the complete live stack en
 
 ---
 
-## 12. Project Reference Documentation
+## 12. AI Delivery Assistant (SRS 11)
+
+A read-only helper that answers questions about tracking, prices, service areas and how to use SwiftDrop. It runs as the `ai-assistant` container (Python 3.12, FastAPI) and is reached **only through the gateway** at [http://localhost:8080](http://localhost:8080):
+
+- **Chat widget**: the orange button at the bottom right of every page.
+- **Chat API**: `POST http://localhost:8080/api/v1/assistant/chat` with `{"messages":[{"role":"user","content":"..."}]}` (at most 10 messages, each at most 500 characters, the last from the user).
+- **MCP server**: `http://localhost:8080/mcp` (Streamable HTTP) exposes the same four tools: `track_parcel`, `get_delivery_quote`, `list_service_districts`, `list_my_parcels`.
+
+The assistant cannot change anything: every tool is a GET, except the read-only price quote `POST /api/v1/public/quotes`, and a test enforces this. `list_my_parcels` uses the visitor's own login token, so the model never sees more than the visitor could already see.
+
+### Mock or Anthropic
+
+| `LLM_PROVIDER` | Needs a key | Behaviour |
+| :--- | :--- | :--- |
+| `mock` (default) | No | Deterministic rule-based answers that call the real tools. Used by all tests and CI. |
+| `anthropic` | Yes | Claude (`LLM_MODEL=claude-haiku-5-5`) chooses and calls the tools. |
+
+To use Anthropic, put the key **only** in `.env` (or your host's secret store) and restart the service:
+
+```env
+LLM_PROVIDER=anthropic
+ANTHROPIC_API_KEY=<your key>
+```
+
+```bash
+docker compose up -d ai-assistant
+```
+
+Never commit `.env` and never put the key in `.env.example`, code, images, logs or test fixtures. With `LLM_PROVIDER=anthropic` and an empty key, the assistant answers `503 ASSISTANT_UNAVAILABLE` and the widget shows "The assistant is unavailable right now". If the `ai-assistant` container is stopped, the gateway returns the same 503 and the rest of SwiftDrop keeps working.
+
+### Cost control
+
+Every question costs Anthropic tokens. These limits keep the cost of each question small and bounded:
+
+- `AI_MAX_OUTPUT_TOKENS=600`: the most the model may write per call.
+- `AI_MAX_TOOL_ITERATIONS=5`: the most model calls per question.
+- `AI_HISTORY_LIMIT=10`: only the last 10 messages are sent, each at most 500 characters. Tool results are cut at 4,000 characters.
+- `RATE_LIMIT_ENABLED=true`: the gateway allows a burst of 5 and 10 per minute per client IP address on `/api/v1/assistant/**` and `/mcp` together; extra requests get `429 RATE_LIMITED`.
+
+Keep these values when the site is public, set `PUBLIC_BASE_URL` to the real public origin (the MCP endpoint rejects other browser origins), and set a monthly spend limit in the Anthropic console.
+
+### Inspecting the MCP server
+
+With the stack running:
+
+```bash
+npx @modelcontextprotocol/inspector
+```
+
+In the Inspector, choose transport **Streamable HTTP** and URL `http://localhost:8080/mcp`, then connect. To call `list_my_parcels`, add the header `Authorization: Bearer <access token>` of a logged-in customer; the other tools need no login. The Inspector's own page runs on a different origin, so connect from its proxy (the default), not directly from the browser.
+
+### Tests and coverage
+
+```bash
+cd backend/ai-assistant
+python -m venv .venv
+. .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -r requirements.txt -r requirements-dev.txt
+pytest --cov=app --cov-report=term-missing --cov-fail-under=70
+```
+
+No key and no running services are needed: the SwiftDrop services and the LLM are mocked. See [`backend/ai-assistant/README.md`](backend/ai-assistant/README.md) for the mapping from requirements (FR-AI, AT-33, AT-34) to tests. The widget tests run with the frontend suite (`npm test`).
+
+---
+
+## 13. Project Reference Documentation
 
 - Detailed System Requirements: [`docs/SRS.md`](file:///docs/SRS.md)
 - Work Division & Ownership: [`docs/WORK_DIVISION.md`](file:///docs/WORK_DIVISION.md)

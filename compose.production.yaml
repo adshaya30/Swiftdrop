@@ -1,0 +1,94 @@
+# Production edge and security overrides. Use with compose.yaml and a protected
+# production .env; see docs/DEPLOYMENT_READINESS.md.
+x-java-environment: &java-environment
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError"
+
+services:
+  postgres:
+    mem_limit: 768m
+
+  rabbitmq:
+    mem_limit: 384m
+
+  auth-service:
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+      COOKIE_SECURE: "true"
+
+  parcel-service:
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+
+  pricing-service:
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+
+  delivery-service:
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+
+  tracking-service:
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+
+  api-gateway:
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+      HSTS_ENABLED: "true"
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set CORS_ALLOWED_ORIGINS to the exact HTTPS site origin}
+
+  notification-service:
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+      SMTP_HOST: ${SMTP_HOST:?Set SMTP_HOST to a real production SMTP host}
+      SMTP_PORT: ${SMTP_PORT:?Set SMTP_PORT to the production SMTP port}
+      SMTP_USER: ${SMTP_USER:?Set SMTP_USER to the production SMTP account}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?Set SMTP_PASSWORD to the production SMTP password}
+      SMTP_FROM: ${SMTP_FROM:?Set SMTP_FROM to the verified production sender}
+      SMTP_AUTH: "true"
+      SMTP_STARTTLS_ENABLE: "true"
+      SMTP_STARTTLS_REQUIRED: "true"
+      WEBHOOK_ALLOW_PRIVATE_TARGETS: "false"
+      WEBHOOK_ALLOW_HTTP: "false"
+
+  ai-assistant:
+    mem_limit: 256m
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:?Set LLM_PROVIDER=anthropic in production}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:?Set ANTHROPIC_API_KEY for the production assistant}
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set APP_DOMAIN to the public DNS hostname}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    networks:
+      - swiftdrop-net
+
+  frontend:
+    mem_limit: 128m
+
+volumes:
+  caddy_data:
+  caddy_config:

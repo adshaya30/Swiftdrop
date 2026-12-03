@@ -46,6 +46,11 @@ public class GatewayConfiguration {
 
     private static final long DEFAULT_BODY_LIMIT = 1024L * 1024L;
     private static final long COURIER_STATUS_BODY_LIMIT = 11L * 1024L * 1024L;
+    /**
+     * FR-AI-007: the assistant may take up to 30 s (LLM plus tool loop), longer than the
+     * global 10 s response timeout, so its route gets its own limit in milliseconds.
+     */
+    static final int ASSISTANT_RESPONSE_TIMEOUT_MS = 45_000;
     private static final Pattern REQUEST_ID_PATTERN = Pattern.compile("[A-Za-z0-9._-]{1,128}");
     private static final String CONTENT_SECURITY_POLICY = "default-src 'self'; img-src 'self' data: blob:; "
             + "style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; "
@@ -67,7 +72,7 @@ public class GatewayConfiguration {
                 .path("/actuator", "/actuator/**", "/internal", "/internal/**")
                 .filters(filters -> filters.filter(problemResponse(ErrorCode.NOT_FOUND, "Resource not found")))
                 .uri("http://localhost"));
-        addProxyRoute(routes, "assistant", assistant, ErrorCode.ASSISTANT_UNAVAILABLE,
+        addProxyRoute(routes, "assistant", assistant, ErrorCode.ASSISTANT_UNAVAILABLE, ASSISTANT_RESPONSE_TIMEOUT_MS,
                 "/api/v1/assistant", "/api/v1/assistant/**", "/mcp");
         addProxyRoute(routes, "auth", auth, ErrorCode.SERVICE_UNAVAILABLE,
                 "/api/v1/auth/**", "/api/v1/oauth/**", "/api/v1/me", "/api/v1/me/**",
@@ -113,15 +118,25 @@ public class GatewayConfiguration {
 
     private static void addProxyRoute(RouteLocatorBuilder.Builder routes, String id, String upstream,
                                       ErrorCode unavailableCode, String... paths) {
-        routes.route(id, route -> route
-                .path(paths)
-                .filters(filters -> filters
-                        .removeRequestHeader(ApiHeaders.INTERNAL_KEY)
-                        .dedupeResponseHeader("Access-Control-Allow-Origin Access-Control-Allow-Credentials", "RETAIN_UNIQUE")
-                        .filter(new GatewayProblemFilter(unavailableCode,
-                                unavailableCode == ErrorCode.ASSISTANT_UNAVAILABLE
-                                        ? "Assistant unavailable" : "Service unavailable")))
-                .uri(upstream));
+        addProxyRoute(routes, id, upstream, unavailableCode, null, paths);
+    }
+
+    private static void addProxyRoute(RouteLocatorBuilder.Builder routes, String id, String upstream,
+                                      ErrorCode unavailableCode, Integer responseTimeoutMs, String... paths) {
+        routes.route(id, route -> {
+            var builder = route
+                    .path(paths)
+                    .filters(filters -> filters
+                            .removeRequestHeader(ApiHeaders.INTERNAL_KEY)
+                            .dedupeResponseHeader("Access-Control-Allow-Origin Access-Control-Allow-Credentials", "RETAIN_UNIQUE")
+                            .filter(new GatewayProblemFilter(unavailableCode,
+                                    unavailableCode == ErrorCode.ASSISTANT_UNAVAILABLE
+                                            ? "Assistant unavailable" : "Service unavailable")));
+            if (responseTimeoutMs != null) {
+                builder = builder.metadata("response-timeout", responseTimeoutMs);
+            }
+            return builder.uri(upstream);
+        });
     }
 
     private static GatewayFilter problemResponse(ErrorCode code, String detail) {
@@ -219,14 +234,19 @@ public class GatewayConfiguration {
         CorsConfiguration cors = new CorsConfiguration();
         String publicBaseUrl = environment.getProperty("PUBLIC_BASE_URL", "http://localhost:8080");
         cors.addAllowedOrigin(publicBaseUrl);
-        String frontendUrl = environment.getProperty("FRONTEND_URL");
-        if (frontendUrl != null && !frontendUrl.isBlank()) {
-            cors.addAllowedOrigin(frontendUrl);
+        String configuredOrigins = environment.getProperty("CORS_ALLOWED_ORIGINS", "");
+        for (String origin : configuredOrigins.split(",")) {
+            String trimmedOrigin = origin.trim();
+            if (!trimmedOrigin.isEmpty()) {
+                cors.addAllowedOrigin(trimmedOrigin);
+            }
         }
-        if (!cors.getAllowedOrigins().contains("http://localhost:5173")) {
+        if (environment.acceptsProfiles(Profiles.of("dev"))
+                && !cors.getAllowedOrigins().contains("http://localhost:5173")) {
             cors.addAllowedOrigin("http://localhost:5173");
         }
-        if (!cors.getAllowedOrigins().contains("http://127.0.0.1:5173")) {
+        if (environment.acceptsProfiles(Profiles.of("dev"))
+                && !cors.getAllowedOrigins().contains("http://127.0.0.1:5173")) {
             cors.addAllowedOrigin("http://127.0.0.1:5173");
         }
         cors.setAllowCredentials(true);
