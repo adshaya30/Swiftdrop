@@ -124,7 +124,22 @@ jobs:
 
       - name: Build and test ${{ matrix.service }}
         working-directory: backend
-        run: bash ./mvnw --batch-mode --no-transfer-progress -pl ${{ matrix.service }} -am verify
+        shell: bash
+        run: |
+          log_file="$(mktemp)"
+          trap 'rm -f "$log_file"' EXIT
+
+          for attempt in 1 2 3; do
+            if bash ./mvnw --batch-mode --no-transfer-progress -pl ${{ matrix.service }} -am verify 2>&1 | tee "$log_file"; then
+              exit 0
+            fi
+            if ! grep -q 'HTTP Status: 429' "$log_file" || [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            delay=$((attempt * 15))
+            echo "Maven Central rate limited the request; retrying in ${delay}s (attempt $((attempt + 1))/3)."
+            sleep "$delay"
+          done
 
   compose-validation:
     name: Validate Docker Compose configuration
