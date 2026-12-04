@@ -47,7 +47,8 @@ class RabbitEventsTest {
             new RabbitMQContainer(DockerImageName.parse("rabbitmq:4-management-alpine"));
 
     private static final List<String> ALL_QUEUES = List.of("tracking.events", "delivery.events",
-            "notification.events", "tracking.events.dlq", "delivery.events.dlq", "notification.events.dlq");
+            "notification.events", "parcel.events", "tracking.events.dlq", "delivery.events.dlq",
+            "notification.events.dlq", "parcel.events.dlq");
 
     static CachingConnectionFactory connectionFactory;
     static RabbitTemplate template;
@@ -86,15 +87,16 @@ class RabbitEventsTest {
         Map<String, List<String>> expected = Map.of(
                 "parcel.created", List.of("tracking.events", "delivery.events", "notification.events"),
                 "parcel.status.changed", List.of("tracking.events", "delivery.events", "notification.events"),
-                "delivery.assigned", List.of("tracking.events"),
-                "delivery.unassigned", List.of("tracking.events"),
+                "delivery.assigned", List.of("tracking.events", "parcel.events"),
+                "delivery.unassigned", List.of("tracking.events", "parcel.events"),
                 "audit.recorded", List.of("tracking.events"),
                 "courier.changed", List.of("delivery.events"),
                 "merchant.status.changed", List.of("notification.events"));
         for (var entry : expected.entrySet()) {
             purge();
             template.convertAndSend(EventTopology.EXCHANGE, entry.getKey(), "{}");
-            for (String queue : List.of("tracking.events", "delivery.events", "notification.events")) {
+            for (String queue : List.of("tracking.events", "delivery.events", "notification.events",
+                    "parcel.events")) {
                 int count = entry.getValue().contains(queue) ? 1 : 0;
                 await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
                         assertThat(messageCount(queue)).as(entry.getKey() + " -> " + queue).isEqualTo(count));
