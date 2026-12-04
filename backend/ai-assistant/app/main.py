@@ -59,7 +59,7 @@ def create_app(settings: Settings | None = None, *, llm: LlmClient | None = None
             await clients.aclose()
 
     app = FastAPI(title="SwiftDrop AI Assistant", docs_url=None, redoc_url=None, openapi_url=None,
-                  redirect_slashes=False, lifespan=lifespan)
+                  redirect_slashes=False, lifespan=lifespan, telemetry={"logs": False})
     app.state.settings = settings
     app.state.registry = registry
     app.state.clients = clients
