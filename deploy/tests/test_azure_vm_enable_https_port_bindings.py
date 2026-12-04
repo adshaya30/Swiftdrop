@@ -60,6 +60,7 @@ def expected_bindings():
     return {
         "80/tcp": [{"HostIp": "0.0.0.0", "HostPort": "80"}],
         "443/tcp": [{"HostIp": "0.0.0.0", "HostPort": "443"}],
+        "443/udp": [{"HostIp": "0.0.0.0", "HostPort": "443"}],
     }
 
 
@@ -71,7 +72,7 @@ class CaddyHostPortBindingTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_missing_expected_mapping_fails(self):
-        for target in ("80/tcp", "443/tcp"):
+        for target in expected_bindings():
             with self.subTest(target=target):
                 bindings = expected_bindings()
                 del bindings[target]
@@ -94,9 +95,10 @@ class CaddyHostPortBindingTests(unittest.TestCase):
         self.assertIn("Unexpected active Caddy host port mapping(s): 2019/tcp", result.stderr)
 
     def test_duplicate_active_mapping_fails(self):
-        for target, host_port in (("80/tcp", "80"), ("443/tcp", "443")):
+        for target in expected_bindings():
             with self.subTest(target=target):
                 bindings = expected_bindings()
+                host_port = bindings[target][0]["HostPort"]
                 bindings[target].append({"HostIp": "127.0.0.1", "HostPort": host_port})
                 result = run_validator(bindings)
                 self.assertNotEqual(result.returncode, 0)

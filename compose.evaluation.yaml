@@ -95,6 +95,8 @@ services:
     ports:
       - "80:80"
       - "443:443"
+      # Preserve Caddy HTTP/3 over QUIC on the existing UDP/443 binding.
+      - "443:443/udp"
     volumes:
       - ./deploy/Caddyfile.evaluation:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

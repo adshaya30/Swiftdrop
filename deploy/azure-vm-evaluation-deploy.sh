@@ -111,10 +111,11 @@ for name, service in config.get("services", {}).items():
         published = str(port.get("published") or "")
         target = str(port.get("target") or "")
         if name == "caddy":
-            pair = (target, published)
-            if pair not in {("80", "80"), ("443", "443")} or port.get("protocol", "tcp") != "tcp":
-                raise SystemExit("Docker-managed Caddy may publish only TCP ports 80 and 443")
-            caddy_ports.add(pair)
+            mapping = (target, published, port.get("protocol", "tcp"))
+            expected_mappings = {("80", "80", "tcp"), ("443", "443", "tcp"), ("443", "443", "udp")}
+            if mapping not in expected_mappings:
+                raise SystemExit("Docker-managed Caddy may publish only TCP 80/443 and UDP 443")
+            caddy_ports.add(mapping)
             caddy_port_count += 1
             continue
         dependencies = service.get("depends_on") or {}
@@ -122,8 +123,8 @@ for name, service in config.get("services", {}).items():
             raise SystemExit("Application deployment targets must not depend on Caddy")
         if host not in ("127.0.0.1", "::1"):
             raise SystemExit("Application service " + name + " is not loopback-bound")
-if caddy_ports != {("80", "80"), ("443", "443")} or caddy_port_count != 2:
-    raise SystemExit("Docker-managed Caddy must retain host mappings 80:80 and 443:443")
+if caddy_ports != {("80", "80", "tcp"), ("443", "443", "tcp"), ("443", "443", "udp")} or caddy_port_count != 3:
+    raise SystemExit("Docker-managed Caddy must retain TCP host mappings 80:80, 443:443 and UDP 443:443")
 '
 }
 

@@ -59,13 +59,13 @@ caddy_port_count = 0
 for port in caddy.get("ports") or []:
     target = str(port.get("target"))
     published = str(port.get("published"))
-    pair = (target, published)
-    if pair not in {("80", "80"), ("443", "443")} or port.get("protocol", "tcp") != "tcp":
-        raise SystemExit("Evaluation Caddy may publish only TCP ports 80 and 443")
-    caddy_ports.add(pair)
+    mapping = (target, published, port.get("protocol", "tcp"))
+    if mapping not in {("80", "80", "tcp"), ("443", "443", "tcp"), ("443", "443", "udp")}:
+        raise SystemExit("Evaluation Caddy may publish only TCP 80/443 and UDP 443")
+    caddy_ports.add(mapping)
     caddy_port_count += 1
-if caddy_ports != {("80", "80"), ("443", "443")} or caddy_port_count != 2:
-    raise SystemExit("Evaluation Caddy must retain host mappings 80:80 and 443:443")
+if caddy_ports != {("80", "80", "tcp"), ("443", "443", "tcp"), ("443", "443", "udp")} or caddy_port_count != 3:
+    raise SystemExit("Evaluation Caddy must retain TCP host mappings 80:80, 443:443 and UDP 443:443")
 
 mounts = {str(v.get("target")): v for v in caddy.get("volumes") or []}
 expected_file = os.path.realpath("deploy/Caddyfile.evaluation")
@@ -114,7 +114,7 @@ for target, entries in bindings.items():
     if active_entries:
         active_bindings[target] = active_entries
 
-expected_bindings = {"80/tcp": "80", "443/tcp": "443"}
+expected_bindings = {"80/tcp": "80", "443/tcp": "443", "443/udp": "443"}
 unexpected = sorted(set(active_bindings) - set(expected_bindings))
 if unexpected:
     raise SystemExit("Unexpected active Caddy host port mapping(s): " + ", ".join(unexpected))
