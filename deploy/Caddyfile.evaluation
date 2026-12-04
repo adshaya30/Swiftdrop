@@ -1,0 +1,7 @@
+swiftdrop-demo.indiasouthcentral.cloudapp.azure.com {
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:18080 {
+		flush_interval -1
+	}
+}

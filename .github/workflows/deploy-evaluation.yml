@@ -1,0 +1,398 @@
+name: Deploy SwiftDrop evaluation
+
+on:
+  push:
+    branches:
+      - develop
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: swiftdrop-evaluation-deploy
+  cancel-in-progress: false
+
+jobs:
+  wait-for-ci:
+    name: Wait for CI on this commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Require successful develop push CI
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          COMMIT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 240); do
+            runs="$(curl --fail --silent --show-error \
+              --header "Authorization: Bearer $GH_TOKEN" \
+              --header "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${COMMIT_SHA}&per_page=100")"
+            run="$(jq -c --arg sha "$COMMIT_SHA" \
+              '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "develop" and .event == "push")] | sort_by(.created_at) | last // empty' \
+              <<< "$runs")"
+            if [[ -n "$run" ]]; then
+              status="$(jq -r '.status' <<< "$run")"
+              conclusion="$(jq -r '.conclusion // ""' <<< "$run")"
+              if [[ "$status" == "completed" ]]; then
+                if [[ "$conclusion" == "success" ]]; then
+                  echo "CI passed for ${COMMIT_SHA}."
+                  exit 0
+                fi
+                echo "CI for ${COMMIT_SHA} completed with conclusion: ${conclusion}." >&2
+                exit 1
+              fi
+            fi
+            sleep 10
+          done
+          echo "Timed out waiting for the develop CI run for ${COMMIT_SHA}." >&2
+          exit 1
+
+  detect-changes:
+    name: Find affected services
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.changes.outputs.matrix }}
+      has_images: ${{ steps.changes.outputs.has_images }}
+      deploy_required: ${{ steps.changes.outputs.deploy_required }}
+      caddy_config_required: ${{ steps.changes.outputs.caddy_config_required }}
+      services_csv: ${{ steps.changes.outputs.services_csv }}
+      ghcr_namespace: ${{ steps.changes.outputs.ghcr_namespace }}
+    steps:
+      - name: Check out complete history
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Map changed paths to images
+        id: changes
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          COMMIT_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          all_services=(api-gateway auth-service parcel-service pricing-service delivery-service tracking-service notification-service ai-assistant frontend)
+          java_services=(api-gateway auth-service parcel-service pricing-service delivery-service tracking-service notification-service)
+          declare -A selected=()
+          deploy_required=false
+          caddy_config_required=false
+          build_all=false
+
+          add_service() {
+            selected["$1"]=1
+            deploy_required=true
+          }
+          add_all_java() {
+            for service in "${java_services[@]}"; do add_service "$service"; done
+          }
+          add_all_services() {
+            for service in "${all_services[@]}"; do add_service "$service"; done
+          }
+
+          if [[ "$BEFORE_SHA" =~ ^0+$ ]] || ! git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            build_all=true
+            caddy_config_required=true
+          else
+            while IFS= read -r path; do
+              case "$path" in
+                .github/workflows/deploy-evaluation.yml)
+                  # The first workflow push also bootstraps every immutable GHCR image.
+                  build_all=true
+                  deploy_required=true
+                  # Apply the separately managed host Caddy config before app deployment.
+                  caddy_config_required=true
+                  ;;
+                compose.yaml|compose.evaluation.yaml|deploy/azure-vm-evaluation-deploy.sh)
+                  deploy_required=true
+                  ;;
+                deploy/Caddyfile.evaluation|deploy/azure-vm-enable-https.sh)
+                  caddy_config_required=true
+                  ;;
+                backend/common-core/*|backend/common-lib/*|backend/pom.xml|backend/mvnw|backend/.mvn/*|backend/.dockerignore)
+                  add_all_java
+                  ;;
+                backend/api-gateway/*) add_service api-gateway ;;
+                backend/auth-service/*) add_service auth-service ;;
+                backend/parcel-service/*) add_service parcel-service ;;
+                backend/pricing-service/*) add_service pricing-service ;;
+                backend/delivery-service/*) add_service delivery-service ;;
+                backend/tracking-service/*) add_service tracking-service ;;
+                backend/notification-service/*) add_service notification-service ;;
+                backend/ai-assistant/*) add_service ai-assistant ;;
+                backend/*) add_all_java ;;
+                frontend/*) add_service frontend ;;
+              esac
+            done < <(git diff --name-only "$BEFORE_SHA" "$COMMIT_SHA")
+          fi
+
+          if [[ "$build_all" == true ]]; then add_all_services; fi
+
+          services=()
+          for service in "${all_services[@]}"; do
+            if [[ -n "${selected[$service]:-}" ]]; then services+=("$service"); fi
+          done
+
+          matrix_items=()
+          for service in "${services[@]}"; do
+            case "$service" in
+              frontend) context=frontend; file=frontend/Dockerfile ;;
+              ai-assistant) context=backend/ai-assistant; file=backend/ai-assistant/Dockerfile ;;
+              *) context=backend; file="backend/${service}/Dockerfile" ;;
+            esac
+            matrix_items+=("{\"service\":\"$service\",\"context\":\"$context\",\"file\":\"$file\"}")
+          done
+          matrix_items_json="$(IFS=,; echo "${matrix_items[*]}")"
+          matrix="{\"include\":[${matrix_items_json}]}"
+
+          namespace="ghcr.io/$(printf '%s' "$REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          printf 'matrix=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
+          printf 'has_images=%s\n' "$([[ ${#services[@]} -gt 0 ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          printf 'deploy_required=%s\n' "$deploy_required" >> "$GITHUB_OUTPUT"
+          printf 'caddy_config_required=%s\n' "$caddy_config_required" >> "$GITHUB_OUTPUT"
+          printf 'services_csv=%s\n' "$(IFS=,; echo "${services[*]:--}")" >> "$GITHUB_OUTPUT"
+          printf 'ghcr_namespace=%s\n' "$namespace" >> "$GITHUB_OUTPUT"
+          echo "Affected service count: ${#services[@]}"
+
+  publish-images:
+    name: Publish ${{ matrix.service }}
+    needs:
+      - wait-for-ci
+      - detect-changes
+    if: needs.detect-changes.outputs.has_images == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix: ${{ fromJSON(needs.detect-changes.outputs.matrix) }}
+    steps:
+      - name: Check out source for this commit
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Authenticate to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Guard the commit-specific image tag
+        id: tag
+        env:
+          IMAGE_REF: ${{ needs.detect-changes.outputs.ghcr_namespace }}/${{ matrix.service }}:${{ github.sha }}
+          COMMIT_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if docker manifest inspect "$IMAGE_REF" >/dev/null 2>&1; then
+            docker pull "$IMAGE_REF" >/dev/null
+            existing_revision="$(docker image inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$IMAGE_REF")"
+            if [[ "$existing_revision" != "$COMMIT_SHA" ]]; then
+              echo "Refusing to overwrite an existing commit tag with a different source revision." >&2
+              exit 1
+            fi
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "The immutable image tag already exists for this commit; keeping the existing image."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and publish immutable commit image
+        if: steps.tag.outputs.exists != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: true
+          platforms: linux/amd64
+          tags: ${{ needs.detect-changes.outputs.ghcr_namespace }}/${{ matrix.service }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=evaluation-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=evaluation-${{ matrix.service }}
+
+  configure-caddy:
+    name: Apply evaluation Caddy configuration
+    needs:
+      - wait-for-ci
+      - detect-changes
+    if: needs.detect-changes.outputs.caddy_config_required == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: evaluation
+    permissions:
+      contents: read
+    env:
+      EVAL_VM_HOST: ${{ vars.EVAL_VM_HOST }}
+      EVAL_VM_USER: ${{ vars.EVAL_VM_USER }}
+      EVAL_VM_KNOWN_HOSTS: ${{ vars.EVAL_VM_KNOWN_HOSTS }}
+      EVAL_VM_SSH_PRIVATE_KEY: ${{ secrets.EVAL_VM_SSH_PRIVATE_KEY }}
+      COMMIT_SHA: ${{ github.sha }}
+    steps:
+      - name: Check out Caddy configuration
+        uses: actions/checkout@v7
+
+      - name: Prepare pinned SSH identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${EVAL_VM_HOST:?Set evaluation Environment variable EVAL_VM_HOST}"
+          : "${EVAL_VM_USER:?Set evaluation Environment variable EVAL_VM_USER}"
+          : "${EVAL_VM_KNOWN_HOSTS:?Set evaluation Environment variable EVAL_VM_KNOWN_HOSTS}"
+          : "${EVAL_VM_SSH_PRIVATE_KEY:?Set evaluation Environment secret EVAL_VM_SSH_PRIVATE_KEY}"
+          ssh_dir="$RUNNER_TEMP/swiftdrop-evaluation-caddy-ssh"
+          install -d -m 700 "$ssh_dir"
+          printf '%s\n' "$EVAL_VM_SSH_PRIVATE_KEY" > "$ssh_dir/deploy_key"
+          printf '%s\n' "$EVAL_VM_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          chmod 600 "$ssh_dir/deploy_key" "$ssh_dir/known_hosts"
+          echo "SSH_DIR=$ssh_dir" >> "$GITHUB_ENV"
+
+      - name: Stage the protected Caddy configuration update
+        shell: bash
+        run: |
+          set -euo pipefail
+          remote_dir="/tmp/swiftdrop-caddy-${COMMIT_SHA}"
+          ssh -i "$SSH_DIR/deploy_key" -p 22 -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
+            "$EVAL_VM_USER@$EVAL_VM_HOST" "mkdir -m 700 -p '$remote_dir'"
+          scp -i "$SSH_DIR/deploy_key" -P 22 -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
+            compose.evaluation.yaml deploy/Caddyfile.evaluation deploy/azure-vm-enable-https.sh \
+            "$EVAL_VM_USER@$EVAL_VM_HOST:$remote_dir/"
+
+      - name: Validate and safely apply Caddy configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          remote_dir="/tmp/swiftdrop-caddy-${COMMIT_SHA}"
+          ssh -i "$SSH_DIR/deploy_key" -p 22 -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
+            "$EVAL_VM_USER@$EVAL_VM_HOST" \
+            "sudo -n install -d -m 0755 /opt/swiftdrop/deploy && \
+             sudo -n install -o root -g root -m 0644 '$remote_dir/compose.evaluation.yaml' /opt/swiftdrop/deploy/compose.evaluation.next.yaml && \
+             sudo -n install -o root -g root -m 0644 '$remote_dir/Caddyfile.evaluation' /opt/swiftdrop/deploy/Caddyfile.evaluation && \
+             sudo -n install -o root -g root -m 0755 '$remote_dir/azure-vm-enable-https.sh' /opt/swiftdrop/deploy/azure-vm-enable-https.sh && \
+             sudo -n bash /opt/swiftdrop/deploy/azure-vm-enable-https.sh"
+
+      - name: Remove runner SSH key files
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${SSH_DIR:-}" && "$SSH_DIR" == "$RUNNER_TEMP/swiftdrop-evaluation-caddy-ssh" ]]; then
+            rm -f -- "$SSH_DIR/deploy_key" "$SSH_DIR/known_hosts"
+            rmdir "$SSH_DIR" 2>/dev/null || true
+          fi
+
+  deploy:
+    name: Deploy evaluation stack
+    needs:
+      - wait-for-ci
+      - detect-changes
+      - publish-images
+      - configure-caddy
+    if: >-
+      always() &&
+      needs.wait-for-ci.result == 'success' &&
+      needs.detect-changes.result == 'success' &&
+      (needs.configure-caddy.result == 'success' || needs.configure-caddy.result == 'skipped') &&
+      needs.detect-changes.outputs.deploy_required == 'true' &&
+      (needs.publish-images.result == 'success' || needs.publish-images.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: evaluation
+    permissions:
+      contents: read
+    env:
+      EVAL_VM_HOST: ${{ vars.EVAL_VM_HOST }}
+      EVAL_VM_USER: ${{ vars.EVAL_VM_USER }}
+      EVAL_VM_KNOWN_HOSTS: ${{ vars.EVAL_VM_KNOWN_HOSTS }}
+      GHCR_USERNAME: ${{ vars.GHCR_USERNAME }}
+      EVAL_VM_SSH_PRIVATE_KEY: ${{ secrets.EVAL_VM_SSH_PRIVATE_KEY }}
+      GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+      GHCR_IMAGE_NAMESPACE: ${{ needs.detect-changes.outputs.ghcr_namespace }}
+      DEPLOY_SERVICES: ${{ needs.detect-changes.outputs.services_csv }}
+      COMMIT_SHA: ${{ github.sha }}
+    steps:
+      - name: Check out deployment configuration
+        uses: actions/checkout@v7
+
+      - name: Prepare pinned SSH identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${EVAL_VM_HOST:?Set evaluation Environment variable EVAL_VM_HOST}"
+          : "${EVAL_VM_USER:?Set evaluation Environment variable EVAL_VM_USER}"
+          : "${EVAL_VM_KNOWN_HOSTS:?Set evaluation Environment variable EVAL_VM_KNOWN_HOSTS}"
+          : "${GHCR_USERNAME:?Set evaluation Environment variable GHCR_USERNAME}"
+          : "${EVAL_VM_SSH_PRIVATE_KEY:?Set evaluation Environment secret EVAL_VM_SSH_PRIVATE_KEY}"
+          : "${GHCR_PULL_TOKEN:?Set evaluation Environment secret GHCR_PULL_TOKEN}"
+          [[ "$GHCR_USERNAME" =~ ^[A-Za-z0-9-]+$ ]]
+          ssh_dir="$RUNNER_TEMP/swiftdrop-evaluation-ssh"
+          install -d -m 700 "$ssh_dir"
+          printf '%s\n' "$EVAL_VM_SSH_PRIVATE_KEY" > "$ssh_dir/deploy_key"
+          printf '%s\n' "$EVAL_VM_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          chmod 600 "$ssh_dir/deploy_key" "$ssh_dir/known_hosts"
+          echo "SSH_DIR=$ssh_dir" >> "$GITHUB_ENV"
+
+      - name: Stage Compose files and deployment helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          remote_dir="/tmp/swiftdrop-evaluation-${COMMIT_SHA}"
+          ssh -i "$SSH_DIR/deploy_key" -p 22 -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
+            "$EVAL_VM_USER@$EVAL_VM_HOST" "mkdir -m 700 -p '$remote_dir'"
+          scp -i "$SSH_DIR/deploy_key" -P 22 -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
+            compose.yaml compose.evaluation.yaml deploy/azure-vm-evaluation-deploy.sh \
+            "$EVAL_VM_USER@$EVAL_VM_HOST:$remote_dir/"
+
+      - name: Authenticate the VM to GHCR with read-only package access
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$GHCR_PULL_TOKEN" | ssh -i "$SSH_DIR/deploy_key" -p 22 \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
+            "$EVAL_VM_USER@$EVAL_VM_HOST" \
+            "sudo -n docker login ghcr.io --username '$GHCR_USERNAME' --password-stdin"
+
+      - name: Deploy with health checks and image rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          remote_dir="/tmp/swiftdrop-evaluation-${COMMIT_SHA}"
+          ssh -i "$SSH_DIR/deploy_key" -p 22 -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
+            "$EVAL_VM_USER@$EVAL_VM_HOST" \
+            "sudo -n env GHCR_IMAGE_NAMESPACE='$GHCR_IMAGE_NAMESPACE' bash '$remote_dir/azure-vm-evaluation-deploy.sh' '$COMMIT_SHA' '$DEPLOY_SERVICES' '$remote_dir/compose.yaml' '$remote_dir/compose.evaluation.yaml'"
+
+      - name: Remove runner SSH key files
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${SSH_DIR:-}" && "$SSH_DIR" == "$RUNNER_TEMP/swiftdrop-evaluation-ssh" ]]; then
+            rm -f -- "$SSH_DIR/deploy_key" "$SSH_DIR/known_hosts"
+            rmdir "$SSH_DIR" 2>/dev/null || true
+          fi

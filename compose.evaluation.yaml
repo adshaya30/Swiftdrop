@@ -1,0 +1,105 @@
+# HTTPS configuration for the Azure evaluation VM. Caddy runs as a VM service.
+# Use with compose.yaml only; do not combine with compose.production.yaml.
+# The frontend is reachable only through loopback; Caddy owns public ports 80/443.
+
+x-java-environment: &java-environment
+  JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError"
+
+services:
+  postgres:
+    mem_limit: 768m
+
+  rabbitmq:
+    mem_limit: 384m
+
+  auth-service:
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/auth-service:${IMAGE_TAG_AUTH_SERVICE:-${IMAGE_TAG:-1.0.0}}
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+      COOKIE_SECURE: "true"
+      PUBLIC_BASE_URL: https://swiftdrop-demo.indiasouthcentral.cloudapp.azure.com
+      GOOGLE_REDIRECT_URI: https://swiftdrop-demo.indiasouthcentral.cloudapp.azure.com/api/v1/auth/google/callback
+
+  parcel-service:
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/parcel-service:${IMAGE_TAG_PARCEL_SERVICE:-${IMAGE_TAG:-1.0.0}}
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+      PUBLIC_BASE_URL: https://swiftdrop-demo.indiasouthcentral.cloudapp.azure.com
+
+  pricing-service:
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/pricing-service:${IMAGE_TAG_PRICING_SERVICE:-${IMAGE_TAG:-1.0.0}}
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+
+  delivery-service:
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/delivery-service:${IMAGE_TAG_DELIVERY_SERVICE:-${IMAGE_TAG:-1.0.0}}
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+
+  tracking-service:
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/tracking-service:${IMAGE_TAG_TRACKING_SERVICE:-${IMAGE_TAG:-1.0.0}}
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+
+  notification-service:
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/notification-service:${IMAGE_TAG_NOTIFICATION_SERVICE:-${IMAGE_TAG:-1.0.0}}
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+      PUBLIC_BASE_URL: https://swiftdrop-demo.indiasouthcentral.cloudapp.azure.com
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      SMTP_FROM: noreply@swiftdrop.example
+      SMTP_AUTH: "false"
+      SMTP_STARTTLS_ENABLE: "false"
+      SMTP_STARTTLS_REQUIRED: "false"
+      WEBHOOK_ALLOW_PRIVATE_TARGETS: "false"
+      WEBHOOK_ALLOW_HTTP: "false"
+    depends_on:
+      mailpit:
+        condition: service_started
+
+  api-gateway:
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/api-gateway:${IMAGE_TAG_API_GATEWAY:-${IMAGE_TAG:-1.0.0}}
+    mem_limit: 640m
+    environment:
+      <<: *java-environment
+      PUBLIC_BASE_URL: https://swiftdrop-demo.indiasouthcentral.cloudapp.azure.com
+      CORS_ALLOWED_ORIGINS: https://swiftdrop-demo.indiasouthcentral.cloudapp.azure.com
+      HSTS_ENABLED: "false"
+
+  ai-assistant:
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/ai-assistant:${IMAGE_TAG_AI_ASSISTANT:-${IMAGE_TAG:-1.0.0}}
+    mem_limit: 256m
+    environment:
+      PUBLIC_BASE_URL: https://swiftdrop-demo.indiasouthcentral.cloudapp.azure.com
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+  frontend:
+    image: ${IMAGE_NAMESPACE:-swiftdrop}/frontend:${IMAGE_TAG_FRONTEND:-${IMAGE_TAG:-1.0.0}}
+    mem_limit: 128m
+    ports:
+      # api-gateway already reserves VM loopback port 8080 from compose.yaml.
+      # Keep the frontend private and use a separate loopback host port for Caddy.
+      - "127.0.0.1:18080:8080"
+
+  mailpit:
+    image: axllent/mailpit
+    mem_limit: 128m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    networks:
+      - swiftdrop-net
