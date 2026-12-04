@@ -147,6 +147,23 @@ describe('TST-040 merchant order detail (Member #6, FR-PAR-008, FR-UI-007, SRS 7
     expect(await screen.findByText('Order not found')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Back to orders' })).toHaveAttribute('href', '/merchant/orders');
   });
+
+  it('Phase 5: approves a PENDING_CONFIRMATION order after confirmation dialog and refreshes', async () => {
+    orders.getOrder.mockResolvedValue({ ...ORDER, status: 'PENDING_CONFIRMATION' });
+    orders.approveOrder.mockResolvedValue({ ...ORDER, status: 'CREATED' });
+    renderPage();
+
+    const approveBtn = await screen.findByRole('button', { name: 'Approve and create delivery' });
+    expect(screen.getByRole('button', { name: 'Cancel order' })).toBeInTheDocument();
+    fireEvent.click(approveBtn);
+
+    const dialog = within(await screen.findByRole('dialog'));
+    orders.getOrder.mockResolvedValue({ ...ORDER, status: 'CREATED' });
+    fireEvent.click(dialog.getByRole('button', { name: 'Approve and create delivery' }));
+
+    await waitFor(() => expect(orders.approveOrder).toHaveBeenCalledWith('o-1'));
+    expect(await screen.findByText('Order approved and sent for delivery dispatch.')).toBeInTheDocument();
+  });
 });
 
 describe('TST-040 status-change detection of the tracking adapter (FR-UI-007)', () => {

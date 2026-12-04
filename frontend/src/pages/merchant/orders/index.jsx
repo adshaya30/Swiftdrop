@@ -20,12 +20,15 @@ import StatusChip from '../../../components/StatusChip';
 import LoadingState from '../../../components/LoadingState';
 import ErrorState from '../../../components/ErrorState';
 import EmptyState from '../../../components/EmptyState';
+import { useMutation } from '@tanstack/react-query';
+import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import CancelOrderDialog, { cancelErrorMessage } from '../components/CancelOrderDialog';
-import { listOrders } from '../../../api/merchantOrders';
+import { approveOrder, listOrders } from '../../../api/merchantOrders';
 import { formatDateTime, formatMoney } from '../../../utils/format';
 import { tokens } from '../../../theme/theme';
 
 const STATUSES = [
+  ['PENDING_CONFIRMATION', 'Pending confirmation'],
   ['CREATED', 'Created'], ['PICKED_UP', 'Picked up'], ['IN_TRANSIT', 'In transit'],
   ['OUT_FOR_DELIVERY', 'Out for delivery'], ['DELIVERED', 'Delivered'], ['FAILED', 'Delivery failed'],
   ['CANCELLED', 'Cancelled'],
@@ -54,7 +57,28 @@ export default function MerchantOrdersPage() {
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
   const [cancelling, setCancelling] = useState(null);
+  const [approving, setApproving] = useState(null);
   const [notice, setNotice] = useState(null);
+
+  const approveMutation = useMutation({
+    mutationFn: (orderId) => approveOrder(orderId),
+    onSuccess: (updated) => {
+      setApproving(null);
+      setNotice({
+        severity: 'success',
+        text: `Order ${updated?.trackingNumber || ''} approved and sent for delivery dispatch.`.trim(),
+      });
+      query.refetch();
+    },
+    onError: (err) => {
+      setApproving(null);
+      setNotice({
+        severity: err?.code === 'INVALID_STATUS_TRANSITION' ? 'warning' : 'error',
+        text: err?.detail || 'Order could not be approved.',
+      });
+      query.refetch();
+    },
+  });
 
   const query = useQuery({
     queryKey: ['merchant', 'orders', filters, sort, page, size],
@@ -155,12 +179,25 @@ export default function MerchantOrdersPage() {
                     <TableCell align="right">{formatMoney(order.fee?.total)}</TableCell>
                     <TableCell>{formatDateTime(order.createdAt)}</TableCell>
                     <TableCell>
-                      {order.status === 'CREATED' && (
-                        <Button size="small" color="error" onClick={() => setCancelling(order)}
-                          aria-label={`Cancel order ${order.trackingNumber}`} sx={{ minHeight: 44 }}>
-                          Cancel
-                        </Button>
-                      )}
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                        {order.status === 'PENDING_CONFIRMATION' && (
+                          <Button
+                            size="small"
+                            variant="contained"
+                            onClick={() => setApproving(order)}
+                            aria-label={`Approve and create delivery for ${order.trackingNumber}`}
+                            sx={{ minHeight: 44 }}
+                          >
+                            Approve and create delivery
+                          </Button>
+                        )}
+                        {(order.status === 'CREATED' || order.status === 'PENDING_CONFIRMATION') && (
+                          <Button size="small" color="error" onClick={() => setCancelling(order)}
+                            aria-label={`Cancel order ${order.trackingNumber}`} sx={{ minHeight: 44 }}>
+                            Cancel
+                          </Button>
+                        )}
+                      </Box>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -196,6 +233,15 @@ export default function MerchantOrdersPage() {
             query.refetch();
           }
         }}
+      />
+      <ConfirmDialog
+        open={Boolean(approving)}
+        title="Approve and create delivery?"
+        message={approving ? `Confirm order ${approving.trackingNumber} and send it to dispatch for pickup?` : ''}
+        confirmText="Approve and create delivery"
+        loading={approveMutation.isPending}
+        onConfirm={() => approving && approveMutation.mutate(approving.id)}
+        onCancel={() => { if (!approveMutation.isPending) setApproving(null); }}
       />
     </Box>
   );

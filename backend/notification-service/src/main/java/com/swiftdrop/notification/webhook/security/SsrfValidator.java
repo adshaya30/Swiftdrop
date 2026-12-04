@@ -20,12 +20,30 @@ public class SsrfValidator {
 
     private final boolean allowPrivateTargets;
     private final boolean allowHttp;
+    private final java.util.Set<String> allowedHttpHosts;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public SsrfValidator(
             @Value("${notification.webhook.allow-private-targets:false}") boolean allowPrivateTargets,
-            @Value("${notification.webhook.allow-http:false}") boolean allowHttp) {
+            @Value("${notification.webhook.allow-http:false}") boolean allowHttp,
+            @Value("${notification.webhook.allowed-http-hosts:}") String allowedHttpHosts) {
         this.allowPrivateTargets = allowPrivateTargets;
         this.allowHttp = allowHttp;
+        this.allowedHttpHosts = parseAllowedHosts(allowedHttpHosts);
+    }
+
+    public SsrfValidator(boolean allowPrivateTargets, boolean allowHttp) {
+        this(allowPrivateTargets, allowHttp, "");
+    }
+
+    private static java.util.Set<String> parseAllowedHosts(String raw) {
+        if (raw == null || raw.isBlank()) return java.util.Set.of();
+        java.util.Set<String> hosts = new java.util.HashSet<>();
+        for (String part : raw.split(",")) {
+            String trimmed = part.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!trimmed.isEmpty()) hosts.add(trimmed);
+        }
+        return java.util.Set.copyOf(hosts);
     }
 
     /**
@@ -49,13 +67,20 @@ public class SsrfValidator {
             throw new DomainException(ErrorCode.VALIDATION_ERROR, "Malformed webhook URL: " + e.getMessage());
         }
 
+        String host = uri.getHost();
+        if (host == null || host.trim().isEmpty()) {
+            throw new DomainException(ErrorCode.VALIDATION_ERROR, "Webhook URL must contain a valid host");
+        }
+        host = host.trim();
+        boolean isAllowedInternalHost = allowedHttpHosts.contains(host.toLowerCase(java.util.Locale.ROOT));
+
         String scheme = uri.getScheme();
         if (scheme == null) {
             throw new DomainException(ErrorCode.VALIDATION_ERROR, "Webhook URL must contain a valid scheme (https://)");
         }
 
         if ("http".equalsIgnoreCase(scheme)) {
-            if (!allowHttp) {
+            if (!allowHttp && !isAllowedInternalHost) {
                 throw new DomainException(ErrorCode.VALIDATION_ERROR, "Plain HTTP is not allowed; HTTPS is required");
             }
         } else if (!"https".equalsIgnoreCase(scheme)) {
@@ -66,12 +91,6 @@ public class SsrfValidator {
             throw new DomainException(ErrorCode.VALIDATION_ERROR, "Webhook URL must not contain user credentials");
         }
 
-        String host = uri.getHost();
-        if (host == null || host.trim().isEmpty()) {
-            throw new DomainException(ErrorCode.VALIDATION_ERROR, "Webhook URL must contain a valid host");
-        }
-
-        host = host.trim();
         // Resolve host and check all associated IP addresses
         InetAddress[] addresses = resolveHost(host);
         if (addresses == null || addresses.length == 0) {
@@ -80,7 +99,7 @@ public class SsrfValidator {
 
         for (InetAddress address : addresses) {
             InetAddress normalizedAddress = normalizeAddress(address);
-            if (isAddressBlocked(normalizedAddress)) {
+            if (isAddressBlocked(normalizedAddress, isAllowedInternalHost)) {
                 throw new DomainException(ErrorCode.VALIDATION_ERROR,
                         "Target host resolves to a restricted or private address: " + address.getHostAddress());
             }
@@ -146,7 +165,7 @@ public class SsrfValidator {
         return address;
     }
 
-    private boolean isAddressBlocked(InetAddress address) {
+    private boolean isAddressBlocked(InetAddress address, boolean isAllowedInternalHost) {
         byte[] b = address.getAddress();
 
         // 1. Unconditionally blocked ranges:
@@ -171,13 +190,13 @@ public class SsrfValidator {
             return true;
         }
 
-        // 2. Conditionally blocked (blocked unless WEBHOOK_ALLOW_PRIVATE_TARGETS=true):
-        if (!allowPrivateTargets) {
-            // Loopback: 127.0.0.0/8 and ::1
-            if (address.isLoopbackAddress() || (b.length == 4 && (b[0] & 0xFF) == 127)) {
-                return true;
-            }
+        // Loopback is blocked unless allowPrivateTargets=true (even allowlisted HTTP hosts must not hit loopback)
+        if (!allowPrivateTargets && (address.isLoopbackAddress() || (b.length == 4 && (b[0] & 0xFF) == 127))) {
+            return true;
+        }
 
+        // 2. Conditionally blocked (blocked unless WEBHOOK_ALLOW_PRIVATE_TARGETS=true or explicit allowlisted host):
+        if (!allowPrivateTargets && !isAllowedInternalHost) {
             // Private IPv4 ranges (RFC 1918):
             // 10.0.0.0/8
             if (b.length == 4 && (b[0] & 0xFF) == 10) {

@@ -534,5 +534,68 @@ class ParcelTransitionServiceTests {
             assertThat(data.toString()).doesNotContain("Recipient Jane");
         }
     }
+
+    @Nested
+    @DisplayName("Phase 5: Opt-in merchant order approval (PENDING_CONFIRMATION)")
+    class MerchantOrderApproval {
+
+        @Test
+        @DisplayName("approvePendingOrder moves PENDING_CONFIRMATION to CREATED, emits parcel.created, parcel.status.changed, and audit")
+        void approvesPendingOrder() {
+            Parcel parcel = ParcelFixtures.parcel("SD-9999999991", null, merchantId, "ORD-1");
+            ReflectionTestUtils.setField(parcel, "id", parcelId);
+            parcel.setStatus(ParcelStatus.PENDING_CONFIRMATION);
+            CurrentUser merchantUser = new CurrentUser(actorUserId, Role.MERCHANT, "m", merchantId, Set.of("orders:write"), false);
+
+            when(parcelAccessPolicy.requireAccessible(parcelId, merchantUser)).thenReturn(parcel);
+            when(parcelRepository.saveAndFlush(any(Parcel.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Parcel approved = service.approvePendingOrder(parcelId, merchantUser);
+
+            assertThat(approved.getStatus()).isEqualTo(ParcelStatus.CREATED);
+            assertThat(approved.getStatusSequence()).isEqualTo(2);
+            verify(outboxService).add(eq(EventTypes.PARCEL_CREATED), any());
+            verify(outboxService).add(eq(EventTypes.PARCEL_STATUS_CHANGED), any(ParcelStatusChangedData.class));
+            verify(auditEvents).record(eq(actorUserId), eq(ActorRole.MERCHANT), eq("MERCHANT_ORDER_APPROVED"),
+                    eq("PARCEL"), eq(parcelId.toString()), any());
+        }
+
+        @Test
+        @DisplayName("approvePendingOrder is idempotent when already CREATED")
+        void approveIsIdempotentWhenCreated() {
+            Parcel parcel = ParcelFixtures.parcel("SD-9999999992", null, merchantId, "ORD-2");
+            ReflectionTestUtils.setField(parcel, "id", parcelId);
+            parcel.setStatus(ParcelStatus.CREATED);
+            CurrentUser merchantUser = new CurrentUser(actorUserId, Role.MERCHANT, "m", merchantId, Set.of("orders:write"), false);
+
+            when(parcelAccessPolicy.requireAccessible(parcelId, merchantUser)).thenReturn(parcel);
+
+            Parcel result = service.approvePendingOrder(parcelId, merchantUser);
+
+            assertThat(result.getStatus()).isEqualTo(ParcelStatus.CREATED);
+            verify(outboxService, never()).add(any(), any());
+            verify(auditEvents, never()).record(any(), any(), any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("cancelAsOwner cancels PENDING_CONFIRMATION without emitting parcel.status.changed")
+        void cancelsPendingOrderWithoutShippingEvent() {
+            Parcel parcel = ParcelFixtures.parcel("SD-9999999993", null, merchantId, "ORD-3");
+            ReflectionTestUtils.setField(parcel, "id", parcelId);
+            parcel.setStatus(ParcelStatus.PENDING_CONFIRMATION);
+            CurrentUser merchantUser = new CurrentUser(actorUserId, Role.MERCHANT, "m", merchantId, Set.of("orders:write"), false);
+
+            when(parcelAccessPolicy.requireAccessible(parcelId, merchantUser)).thenReturn(parcel);
+            when(parcelRepository.findById(parcelId)).thenReturn(Optional.of(parcel));
+            when(parcelRepository.saveAndFlush(any(Parcel.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            TransitionResult result = service.cancelAsOwner(parcelId, merchantUser, "Out of stock");
+
+            assertThat(result.status()).isEqualTo(ParcelStatus.CANCELLED);
+            verify(outboxService, never()).add(any(), any());
+            verify(auditEvents).record(eq(actorUserId), eq(ActorRole.MERCHANT), eq("MERCHANT_PENDING_ORDER_CANCELLED"),
+                    eq("PARCEL"), eq(parcelId.toString()), any());
+        }
+    }
 }
 

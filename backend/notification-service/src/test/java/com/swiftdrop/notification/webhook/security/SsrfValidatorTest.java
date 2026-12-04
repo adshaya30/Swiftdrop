@@ -123,5 +123,31 @@ class SsrfValidatorTest {
         assertThatCode(() -> strict.validateUrl("https://example.com/webhook"))
                 .doesNotThrowAnyException();
     }
+
+    @Test
+    @DisplayName("Phase 6: Allowlisted HTTP host is permitted even when allowPrivateTargets=false and allowHttp=false, while other HTTP targets remain blocked")
+    void validateUrl_allowedHttpHostOnly_passesWithoutWeakeningPolicy() {
+        SsrfValidator prodWithMockAllowlist = new SsrfValidator(false, false, "mock-merchant");
+
+        // Other plain HTTP or private targets remain rejected
+        assertThatThrownBy(() -> prodWithMockAllowlist.validateUrl("http://other.example/webhook"))
+                .isInstanceOf(DomainException.class)
+                .hasMessageContaining("Plain HTTP is not allowed");
+        assertThatThrownBy(() -> prodWithMockAllowlist.validateUrl("http://192.168.1.10:9000/webhook"))
+                .isInstanceOf(DomainException.class);
+        assertThatThrownBy(() -> prodWithMockAllowlist.validateUrl("http://127.0.0.1:9000/webhook"))
+                .isInstanceOf(DomainException.class);
+
+        // Explicitly allowlisted private/internal host works over HTTP when allowHttp=false & allowPrivateTargets=false
+        SsrfValidator internalHostAllowlisted = new SsrfValidator(false, false, "172.18.0.10, mock-merchant");
+        assertThatCode(() -> internalHostAllowlisted.validateUrl("http://172.18.0.10:9000/webhook"))
+                .doesNotThrowAnyException();
+
+        // Loopback remains blocked even if listed, because allowlist is for internal service hosts only
+        SsrfValidator strictMockLocalhost = new SsrfValidator(false, false, "localhost");
+        assertThatThrownBy(() -> strictMockLocalhost.validateUrl("http://localhost:9000/webhook"))
+                .isInstanceOf(DomainException.class)
+                .hasMessageContaining("restricted or private address");
+    }
 }
 

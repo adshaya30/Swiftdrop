@@ -16,7 +16,13 @@ public record InternalMerchantView(
         MerchantStatus status,
         UserStatus userStatus,
         BigDecimal discountPercent,
-        String contactEmail) {
+        String contactEmail,
+        boolean requiresOrderApproval) {
+
+    public InternalMerchantView(UUID id, UUID userId, String businessName, MerchantStatus status,
+                                UserStatus userStatus, BigDecimal discountPercent, String contactEmail) {
+        this(id, userId, businessName, status, userStatus, discountPercent, contactEmail, false);
+    }
 
     @Override
     public String toString() {

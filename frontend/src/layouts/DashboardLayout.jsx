@@ -23,6 +23,13 @@ import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import LockResetOutlinedIcon from '@mui/icons-material/LockResetOutlined';
 import WebhookOutlinedIcon from '@mui/icons-material/WebhookOutlined';
+import SendOutlinedIcon from '@mui/icons-material/SendOutlined';
+import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
+import TwoWheelerOutlinedIcon from '@mui/icons-material/TwoWheelerOutlined';
+import MapOutlinedIcon from '@mui/icons-material/MapOutlined';
+import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
+import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
+import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import { tokens } from '../theme/theme';
 import { useAuth } from '../context/AuthContext';
 import logoImg from '../assets/logo-white.png';
@@ -60,10 +67,30 @@ export function DashboardLayout() {
     if (role === 'ADMIN') {
       return [
         { label: 'Dashboard', path: '/admin/dashboard', icon: DashboardOutlinedIcon },
+        {
+          label: 'Dispatch',
+          path: '/admin/dispatch',
+          icon: SendOutlinedIcon,
+          isActive: (pathname) =>
+            pathname === '/admin/dispatch' ||
+            pathname.startsWith('/admin/dispatch/') ||
+            pathname === '/admin/parcels/unassigned',
+        },
+        {
+          label: 'Parcels',
+          path: '/admin/parcels',
+          icon: Inventory2OutlinedIcon,
+          isActive: (pathname) =>
+            pathname === '/admin/parcels' ||
+            (pathname.startsWith('/admin/parcels/') && pathname !== '/admin/parcels/unassigned'),
+        },
+        { label: 'Couriers', path: '/admin/couriers', icon: TwoWheelerOutlinedIcon },
         { label: 'Users', path: '/admin/users', icon: PeopleOutlinedIcon },
-        { label: 'Couriers', path: '/admin/couriers', icon: LocalShippingOutlinedIcon },
         { label: 'Merchants', path: '/admin/merchants', icon: StoreOutlinedIcon },
-        { label: 'Parcels', path: '/admin/parcels', icon: LocalShippingOutlinedIcon },
+        { label: 'Zones', path: '/admin/zones', icon: MapOutlinedIcon },
+        { label: 'Pricing', path: '/admin/pricing', icon: RequestQuoteOutlinedIcon },
+        { label: 'Reports', path: '/admin/reports', icon: AssessmentOutlinedIcon },
+        { label: 'Audit logs', path: '/admin/audit-logs', icon: HistoryOutlinedIcon },
       ];
     } else if (role === 'MERCHANT') {
       return [
@@ -292,6 +319,7 @@ export function DashboardLayout() {
         sx={{
           flexGrow: 1,
           p: { xs: 2.5, md: 4 },
+          pb: { xs: 12, md: 10 },
           width: { md: `calc(100% - ${SIDEBAR_WIDTH}px)` },
           mt: '64px',
           minHeight: 'calc(100vh - 64px)',

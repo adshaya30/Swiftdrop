@@ -26,6 +26,7 @@ export const tokens = {
     highlightYellow: '#FBBF24',
   },
   status: {
+    PENDING_CONFIRMATION: { bg: '#FFFBEB', text: '#B45309', label: 'Pending confirmation' },
     CREATED: { bg: '#F1F5F9', text: '#64748B', label: 'Created' },
     PICKED_UP: { bg: '#EFF6FF', text: '#2563EB', label: 'Picked Up' },
     IN_TRANSIT: { bg: '#F5F3FF', text: '#7C3AED', label: 'In Transit' },

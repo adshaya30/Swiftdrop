@@ -9,6 +9,7 @@ import CardContent from '@mui/material/CardContent';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 import { cancelAdminParcel, failAdminParcel, getAdminParcel } from '../../../../api/adminParcels';
+import { getDelivery } from '../../../../api/adminDelivery';
 import ErrorState from '../../../../components/ErrorState';
 import LoadingState from '../../../../components/LoadingState';
 import PageHeader from '../../../../components/PageHeader';
@@ -28,7 +29,7 @@ function Field({ label, children }) {
   return (
     <Box sx={{ mb: 1.5 }}>
       <Typography variant="caption" sx={{ color: tokens.palette.mutedText, display: 'block' }}>{label}</Typography>
-      <Typography variant="body2" sx={{ color: tokens.palette.text, whiteSpace: 'pre-line' }}>{children || '—'}</Typography>
+      <Typography component="div" variant="body2" sx={{ color: tokens.palette.text, whiteSpace: 'pre-line' }}>{children || '—'}</Typography>
     </Box>
   );
 }
@@ -71,9 +72,15 @@ export default function AdminParcelDetailPage() {
     enabled: Boolean(getTimeline && ParcelTimeline),
   });
 
+  const deliveryQuery = useQuery({
+    queryKey: ['admin', 'parcel-delivery', id],
+    queryFn: () => getDelivery(id),
+  });
+
   const refetchAll = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ['admin', 'parcel', id] });
     queryClient.invalidateQueries({ queryKey: ['admin', 'parcel-timeline', id] });
+    queryClient.invalidateQueries({ queryKey: ['admin', 'parcel-delivery', id] });
   }, [queryClient, id]);
 
   useTrackingStream(parcel?.trackingNumber ?? null, { onStatus: refetchAll });
@@ -177,8 +184,69 @@ export default function AdminParcelDetailPage() {
         </Section>
 
         <Section title="Delivery">
-          <PlaceholderTile title="Delivery information not available yet"
-            message="Courier and assignment details appear here once the dispatch module is available." />
+          <SectionBoundary title="Delivery">
+            {deliveryQuery.isPending ? (
+              <LoadingState message="Loading delivery information..." minHeight={80} />
+            ) : deliveryQuery.isError ? (
+              deliveryQuery.error?.status === 404 ? (
+                <Typography variant="body2" sx={{ color: tokens.palette.mutedText }}>
+                  No delivery record found yet for this parcel.
+                </Typography>
+              ) : (
+                <Alert
+                  severity="warning"
+                  action={<Button size="small" onClick={() => deliveryQuery.refetch()}>Retry</Button>}
+                >
+                  {deliveryQuery.error?.detail || 'Delivery information could not be loaded.'}
+                </Alert>
+              )
+            ) : (
+              (() => {
+                const delivery = deliveryQuery.data;
+                const assignments = Array.isArray(delivery?.assignments) ? delivery.assignments : [];
+                const previousAssignments = assignments.filter((item) => item.unassignedAt);
+                const canDispatch = parcel.status === 'CREATED';
+                return (
+                  <Box>
+                    <Field label="Delivery status">
+                      <StatusChip status={delivery?.status || parcel.status} />
+                    </Field>
+                    <Field label="Assigned courier">
+                      {delivery?.courier
+                        ? `${delivery.courier.fullName} (${delivery.courier.vehicleType?.replace('_', ' ') || 'Vehicle'} · ${delivery.courier.vehicleNumber || '—'})`
+                        : 'Unassigned'}
+                    </Field>
+                    <Field label="Assigned at">
+                      {delivery?.assignedAt ? formatDateTime(delivery.assignedAt) : '—'}
+                    </Field>
+                    {previousAssignments.length > 0 && (
+                      <Box sx={{ mb: 1.5 }}>
+                        <Typography variant="caption" sx={{ color: tokens.palette.mutedText, display: 'block', mb: 0.5 }}>
+                          Previous courier assignments
+                        </Typography>
+                        {previousAssignments.map((prev, idx) => (
+                          <Typography key={`${prev.courierId}-${prev.assignedAt}-${idx}`} variant="body2" sx={{ color: tokens.palette.text }}>
+                            {prev.courierName || prev.courierId} · assigned {formatDateTime(prev.assignedAt)} · unassigned {formatDateTime(prev.unassignedAt)}
+                          </Typography>
+                        ))}
+                      </Box>
+                    )}
+                    {canDispatch && (
+                      <Button
+                        component={RouterLink}
+                        to="/admin/dispatch"
+                        variant="outlined"
+                        size="small"
+                        sx={{ mt: 1 }}
+                      >
+                        {delivery?.courier ? 'Reassign in Dispatch' : 'Assign in Dispatch'}
+                      </Button>
+                    )}
+                  </Box>
+                );
+              })()
+            )}
+          </SectionBoundary>
         </Section>
 
         {parcel.status === 'DELIVERED' && (

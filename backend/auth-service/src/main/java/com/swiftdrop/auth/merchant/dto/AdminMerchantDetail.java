@@ -19,6 +19,7 @@ public record AdminMerchantDetail(
         MerchantStatus status,
         String statusReason,
         BigDecimal discountPercent,
+        boolean requiresOrderApproval,
         Instant decidedAt,
         UUID decidedBy,
         Instant createdAt,

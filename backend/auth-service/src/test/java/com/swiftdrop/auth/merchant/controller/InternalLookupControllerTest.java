@@ -119,7 +119,7 @@ class InternalLookupControllerTest {
     }
 
     @Test
-    @DisplayName("FR-AUTH-022 SRS 7.4: merchant view returns exactly {id, userId, businessName, status, userStatus, discountPercent, contactEmail}")
+    @DisplayName("FR-AUTH-022 SRS 7.4: merchant view returns expected fields including requiresOrderApproval")
     void merchantView() throws Exception {
         mvc.perform(get("/internal/v1/merchants/" + merchant.getId()).header(ApiHeaders.INTERNAL_KEY, KEY))
                 .andExpect(status().isOk())
@@ -130,7 +130,8 @@ class InternalLookupControllerTest {
                 .andExpect(jsonPath("$.userStatus").value("ACTIVE"))
                 .andExpect(jsonPath("$.discountPercent").value(12.5))
                 .andExpect(jsonPath("$.contactEmail").value("shop@example.com"))
-                .andExpect(jsonPath("$.length()").value(7));
+                .andExpect(jsonPath("$.requiresOrderApproval").value(false))
+                .andExpect(jsonPath("$.length()").value(8));
     }
 
     @Test

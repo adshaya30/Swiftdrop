@@ -3,6 +3,7 @@ package com.swiftdrop.auth.merchant.controller;
 import com.swiftdrop.auth.merchant.dto.AdminMerchantDetail;
 import com.swiftdrop.auth.merchant.dto.AdminMerchantSummary;
 import com.swiftdrop.auth.merchant.dto.DiscountRequest;
+import com.swiftdrop.auth.merchant.dto.OrderApprovalSettingRequest;
 import com.swiftdrop.auth.merchant.dto.StatusReasonRequest;
 import com.swiftdrop.auth.merchant.security.RoleGuard;
 import com.swiftdrop.auth.merchant.service.MerchantAdminService;
@@ -104,5 +105,14 @@ public class AdminMerchantController {
                                                         @Valid @RequestBody DiscountRequest request) {
         RoleGuard.require(admin, ADMIN);
         return ResponseEntity.ok(service.setDiscount(id, admin.userId(), request.discountPercent()));
+    }
+
+    @PatchMapping("/{id}/order-approval")
+    @Operation(summary = "Toggle opt-in merchant order approval mode (requiresOrderApproval)")
+    public ResponseEntity<AdminMerchantDetail> orderApproval(@PathVariable("id") UUID id,
+                                                             @AuthenticationPrincipal AuthenticatedUser admin,
+                                                             @Valid @RequestBody OrderApprovalSettingRequest request) {
+        RoleGuard.require(admin, ADMIN);
+        return ResponseEntity.ok(service.setOrderApproval(id, admin.userId(), request.requiresOrderApproval()));
     }
 }

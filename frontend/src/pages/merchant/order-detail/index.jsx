@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -12,11 +12,12 @@ import PageHeader from '../../../components/PageHeader';
 import StatusChip from '../../../components/StatusChip';
 import LoadingState from '../../../components/LoadingState';
 import ErrorState from '../../../components/ErrorState';
+import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import ProofViewer from '../../courier/components/ProofViewer';
 import ReceiptButton from '../components/ReceiptButton';
 import CancelOrderDialog, { cancelErrorMessage } from '../components/CancelOrderDialog';
 import { ParcelTimeline, getTimeline, hasTrackingStream, useStatusChanges } from '../components/trackingAdapter';
-import { getOrder } from '../../../api/merchantOrders';
+import { approveOrder, getOrder } from '../../../api/merchantOrders';
 import { formatDateTime, formatMoney } from '../../../utils/format';
 import { tokens } from '../../../theme/theme';
 
@@ -94,7 +95,25 @@ export default function MerchantOrderDetailPage() {
   const { id } = useParams();
   const queryClient = useQueryClient();
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [approveOpen, setApproveOpen] = useState(false);
   const [notice, setNotice] = useState(null);
+
+  const approveMutation = useMutation({
+    mutationFn: () => approveOrder(id),
+    onSuccess: () => {
+      setApproveOpen(false);
+      setNotice({ severity: 'success', text: 'Order approved and sent for delivery dispatch.' });
+      refetchAll();
+    },
+    onError: (error) => {
+      setApproveOpen(false);
+      setNotice({
+        severity: error?.code === 'INVALID_STATUS_TRANSITION' ? 'warning' : 'error',
+        text: error?.detail || 'Order could not be approved.',
+      });
+      refetchAll();
+    },
+  });
 
   const orderQuery = useQuery({
     queryKey: ['merchant', 'order', id],
@@ -145,7 +164,12 @@ export default function MerchantOrderDetailPage() {
           <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'flex-start' }}>
             <StatusChip status={order.status} size="medium" />
             <ReceiptButton parcelId={order.id} trackingNumber={order.trackingNumber} />
-            {order.status === 'CREATED' && (
+            {order.status === 'PENDING_CONFIRMATION' && (
+              <Button variant="contained" onClick={() => setApproveOpen(true)} sx={{ minHeight: 44 }}>
+                Approve and create delivery
+              </Button>
+            )}
+            {(order.status === 'CREATED' || order.status === 'PENDING_CONFIRMATION') && (
               <Button variant="outlined" color="error" onClick={() => setCancelOpen(true)} sx={{ minHeight: 44 }}>
                 Cancel order
               </Button>
@@ -211,6 +235,15 @@ export default function MerchantOrderDetailPage() {
             refetchAll();
           }
         }}
+      />
+      <ConfirmDialog
+        open={approveOpen}
+        title="Approve and create delivery?"
+        message={`Confirm order ${order.trackingNumber} and send it to dispatch for pickup?`}
+        confirmText="Approve and create delivery"
+        loading={approveMutation.isPending}
+        onConfirm={() => approveMutation.mutate()}
+        onCancel={() => { if (!approveMutation.isPending) setApproveOpen(false); }}
       />
     </Box>
   );

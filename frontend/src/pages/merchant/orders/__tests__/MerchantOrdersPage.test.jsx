@@ -195,4 +195,23 @@ describe('TST-040 merchant orders list (Member #6, FR-PAR-008)', () => {
 
     expect(screen.queryByRole('button', { name: /create|new order/i })).toBeNull();
   });
+
+  it('Phase 5: allows approving a PENDING_CONFIRMATION order via confirmation dialog', async () => {
+    const pendingOrder = order('p1', 'PENDING_CONFIRMATION');
+    orders.listOrders.mockResolvedValue({ ...PAGE, items: [pendingOrder], totalItems: 1 });
+    orders.approveOrder.mockResolvedValue({ ...pendingOrder, status: 'CREATED' });
+    renderPage();
+
+    const approveBtn = await screen.findByRole('button', {
+      name: `Approve and create delivery for ${pendingOrder.trackingNumber}`,
+    });
+    fireEvent.click(approveBtn);
+    expect(orders.approveOrder).not.toHaveBeenCalled();
+
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Approve and create delivery' }));
+
+    await waitFor(() => expect(orders.approveOrder).toHaveBeenCalledWith('p1'));
+    expect(await screen.findByText(/approved and sent for delivery dispatch/i)).toBeInTheDocument();
+  });
 });

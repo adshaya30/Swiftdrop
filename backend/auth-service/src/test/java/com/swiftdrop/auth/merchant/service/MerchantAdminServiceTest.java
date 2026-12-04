@@ -255,11 +255,26 @@ class MerchantAdminServiceTest {
                 id -> service.suspend(id, ADMIN, REASON),
                 id -> service.reinstate(id, ADMIN),
                 id -> service.setDiscount(id, ADMIN, BigDecimal.TEN),
+                id -> service.setOrderApproval(id, ADMIN, true),
                 id -> service.get(id));
         for (Consumer<UUID> call : calls) {
             assertThatThrownBy(() -> call.accept(other)).isInstanceOfSatisfying(DomainException.class,
                     e -> assertThat(e.code()).isEqualTo(ErrorCode.NOT_FOUND));
         }
+    }
+
+    @Test
+    @DisplayName("Phase 5: requiresOrderApproval defaults to false and toggles cleanly with audit log")
+    void orderApprovalToggledAndAudited() {
+        assertThat(merchant.isRequiresOrderApproval()).isFalse();
+
+        var enabled = service.setOrderApproval(merchantId, ADMIN, true);
+        assertThat(enabled.requiresOrderApproval()).isTrue();
+        assertThat(merchant.isRequiresOrderApproval()).isTrue();
+        verify(auditEvents).record(eq(ADMIN), eq(ActorRole.ADMIN), eq("MERCHANT_ORDER_APPROVAL_CHANGED"),
+                eq("MERCHANT"), eq(merchantId.toString()),
+                eq(Map.of("previousRequiresOrderApproval", "false", "requiresOrderApproval", "true")));
+        verify(outboxService, never()).add(any(), any());
     }
 
     @Test

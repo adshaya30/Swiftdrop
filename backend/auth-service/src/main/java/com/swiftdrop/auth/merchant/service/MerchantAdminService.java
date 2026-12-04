@@ -155,6 +155,21 @@ public class MerchantAdminService {
         return detail(merchant);
     }
 
+    /** PATCH .../order-approval: toggle opt-in requiresOrderApproval mode for merchant API orders. */
+    @Transactional
+    public AdminMerchantDetail setOrderApproval(UUID id, UUID adminId, boolean requiresOrderApproval) {
+        Merchant merchant = merchantRepository.findByIdForUpdate(id).orElseThrow(MerchantAdminService::notFound);
+        boolean previous = merchant.isRequiresOrderApproval();
+        merchant.setRequiresOrderApproval(requiresOrderApproval);
+        merchantRepository.save(merchant);
+
+        auditEvents.record(adminId, ActorRole.ADMIN, "MERCHANT_ORDER_APPROVAL_CHANGED", "MERCHANT", id.toString(),
+                Map.of("previousRequiresOrderApproval", Boolean.toString(previous),
+                        "requiresOrderApproval", Boolean.toString(requiresOrderApproval)));
+        log.info("Merchant order approval changed: merchantId={}, requiresOrderApproval={}", id, requiresOrderApproval);
+        return detail(merchant);
+    }
+
     // ------------------------------------------------------------------ internals
 
     private AdminMerchantDetail changeStatus(UUID id, UUID adminId, Set<MerchantStatus> allowedFrom,

@@ -11,4 +11,4 @@ public record AdminParcelDetailDto(UUID id, String trackingNumber, ParcelStatus 
         ParcelDetailDto.ParcelData parcel, String deliveryInstructions,
         ParcelDetailDto.Zone originZone, ParcelDetailDto.Zone destinationZone,
         CreatedParcel.Fee fee, Instant createdAt, Instant updatedAt,
-        UUID customerId, UUID merchantId) { }
+        UUID customerId, UUID merchantId, String courierFirstName) { }

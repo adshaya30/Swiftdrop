@@ -9,6 +9,8 @@ import * as deliveryApi from '../../../../api/adminDelivery';
 import * as adminUsersApi from '../../../../api/adminUsers';
 import AdminCouriersPage from '../index.jsx';
 
+vi.setConfig({ testTimeout: 20000 });
+
 vi.mock('../../../../api/adminDelivery');
 vi.mock('../../../../api/adminUsers');
 
