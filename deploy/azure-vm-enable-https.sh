@@ -105,12 +105,28 @@ if labels.get("com.docker.compose.project") != project or labels.get("com.docker
     raise SystemExit("The running Caddy container does not belong to the evaluation Compose project")
 if running != "true" or image != "caddy:2-alpine":
     raise SystemExit("The existing evaluation Caddy container is not running the expected image")
-if set(bindings) != {"80/tcp", "443/tcp"}:
-    raise SystemExit("The existing Caddy container has unexpected host port mappings")
-for target, expected in (("80/tcp", "80"), ("443/tcp", "443")):
-    entries = bindings.get(target) or []
-    if len(entries) != 1 or str(entries[0].get("HostPort")) != expected:
-        raise SystemExit("The existing evaluation Caddy host port mapping changed for " + target)
+active_bindings = {}
+for target, entries in bindings.items():
+    active_entries = [
+        entry for entry in (entries or [])
+        if isinstance(entry, dict) and entry.get("HostPort") not in (None, "")
+    ]
+    if active_entries:
+        active_bindings[target] = active_entries
+
+expected_bindings = {"80/tcp": "80", "443/tcp": "443"}
+unexpected = sorted(set(active_bindings) - set(expected_bindings))
+if unexpected:
+    raise SystemExit("Unexpected active Caddy host port mapping(s): " + ", ".join(unexpected))
+for target, expected in expected_bindings.items():
+    entries = active_bindings.get(target, [])
+    if not entries:
+        raise SystemExit("Missing active host mapping for " + target + "; expected host port " + expected)
+    if len(entries) != 1:
+        raise SystemExit("Expected exactly one active host mapping for " + target + "; found " + str(len(entries)))
+    actual = str(entries[0].get("HostPort"))
+    if actual != expected:
+        raise SystemExit("Incorrect host port for " + target + ": expected " + expected + ", found " + actual)
 
 by_target = {mount.get("Destination"): mount for mount in mounts}
 caddyfile = by_target.get("/etc/caddy/Caddyfile", {})

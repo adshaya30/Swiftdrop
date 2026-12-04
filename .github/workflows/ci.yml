@@ -201,6 +201,9 @@ jobs:
           bash -n deploy/azure-vm-evaluation-deploy.sh
           bash -n deploy/azure-vm-enable-https.sh
 
+      - name: Test evaluation Caddy host port binding validation
+        run: python -m unittest discover -s deploy/tests -p 'test_azure_vm_enable_https_port_bindings.py'
+
       - name: Validate frontend Nginx configuration
         run: >-
           docker run --rm
