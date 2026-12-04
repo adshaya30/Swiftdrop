@@ -162,7 +162,7 @@ trap rollback EXIT
 
 log "Verify DNS, Compose project, and private frontend binding"
 resolved_ips="$(getent ahostsv4 "$DOMAIN" | awk '{print $1}' | sort -u)"
-grep -Fxq '172.198.78.172' <<< "$resolved_ips" || die "${DOMAIN} does not resolve to 172.198.78.172."
+grep -Fxq '172.128.33.235' <<< "$resolved_ips" || die "${DOMAIN} does not resolve to 172.128.33.235."
 docker volume inspect "${PROJECT}_pgdata" >/dev/null 2>&1 || die "Existing PostgreSQL volume is missing; refusing to create a new database."
 docker volume inspect "${PROJECT}_rabbitmqdata" >/dev/null 2>&1 || die "Existing RabbitMQ volume is missing; refusing to create a new broker volume."
 
