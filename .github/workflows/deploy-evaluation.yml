@@ -109,10 +109,15 @@ jobs:
                   # The first workflow push also bootstraps every immutable GHCR image.
                   build_all=true
                   deploy_required=true
-                  # Apply the separately managed host Caddy config before app deployment.
+                  # Apply the Docker-managed Caddy config before app deployment.
                   caddy_config_required=true
                   ;;
-                compose.yaml|compose.evaluation.yaml|deploy/azure-vm-evaluation-deploy.sh)
+                compose.evaluation.yaml)
+                  deploy_required=true
+                  # The evaluation edge service is part of this Compose overlay.
+                  caddy_config_required=true
+                  ;;
+                compose.yaml|deploy/azure-vm-evaluation-deploy.sh)
                   deploy_required=true
                   ;;
                 deploy/Caddyfile.evaluation|deploy/azure-vm-enable-https.sh)
@@ -259,6 +264,7 @@ jobs:
           : "${EVAL_VM_KNOWN_HOSTS:?Set evaluation Environment variable EVAL_VM_KNOWN_HOSTS}"
           : "${EVAL_VM_SSH_PRIVATE_KEY:?Set evaluation Environment secret EVAL_VM_SSH_PRIVATE_KEY}"
           [[ "$EVAL_VM_HOST" == "172.128.33.235" ]] || { echo "Evaluation EVAL_VM_HOST must be 172.128.33.235." >&2; exit 1; }
+          [[ "$EVAL_VM_USER" == "azureuser" ]] || { echo "Evaluation EVAL_VM_USER must be azureuser." >&2; exit 1; }
           awk -v host="$EVAL_VM_HOST" 'NF >= 3 { split($1, hosts, ","); for (i in hosts) if (hosts[i] == host && $2 ~ /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+)$/ && $3 ~ /^[A-Za-z0-9+\/=]+$/) found=1 } END { exit !found }' <<< "$EVAL_VM_KNOWN_HOSTS" \
             || { echo "EVAL_VM_KNOWN_HOSTS must contain a pinned key for EVAL_VM_HOST ($EVAL_VM_HOST)." >&2; exit 1; }
           ssh_dir="$RUNNER_TEMP/swiftdrop-evaluation-caddy-ssh"
@@ -289,11 +295,8 @@ jobs:
           ssh -i "$SSH_DIR/deploy_key" -p 22 -o BatchMode=yes -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
             "$EVAL_VM_USER@$EVAL_VM_HOST" \
-            "sudo -n install -d -m 0755 /opt/swiftdrop/deploy && \
-             sudo -n install -o root -g root -m 0644 '$remote_dir/compose.evaluation.yaml' /opt/swiftdrop/deploy/compose.evaluation.next.yaml && \
-             sudo -n install -o root -g root -m 0644 '$remote_dir/Caddyfile.evaluation' /opt/swiftdrop/deploy/Caddyfile.evaluation && \
-             sudo -n install -o root -g root -m 0755 '$remote_dir/azure-vm-enable-https.sh' /opt/swiftdrop/deploy/azure-vm-enable-https.sh && \
-             sudo -n bash /opt/swiftdrop/deploy/azure-vm-enable-https.sh '$EVAL_VM_HOST'"
+            "sudo -n install -o root -g root -m 0755 '$remote_dir/azure-vm-enable-https.sh' /opt/swiftdrop/deploy/azure-vm-enable-https.sh && \
+             sudo -n bash /opt/swiftdrop/deploy/azure-vm-enable-https.sh '$EVAL_VM_HOST' '$remote_dir/Caddyfile.evaluation' '$remote_dir/compose.evaluation.yaml'"
 
       - name: Remove runner SSH key files
         if: always()
@@ -350,6 +353,7 @@ jobs:
           : "${EVAL_VM_SSH_PRIVATE_KEY:?Set evaluation Environment secret EVAL_VM_SSH_PRIVATE_KEY}"
           : "${GHCR_PULL_TOKEN:?Set evaluation Environment secret GHCR_PULL_TOKEN}"
           [[ "$EVAL_VM_HOST" == "172.128.33.235" ]] || { echo "Evaluation EVAL_VM_HOST must be 172.128.33.235." >&2; exit 1; }
+          [[ "$EVAL_VM_USER" == "azureuser" ]] || { echo "Evaluation EVAL_VM_USER must be azureuser." >&2; exit 1; }
           awk -v host="$EVAL_VM_HOST" 'NF >= 3 { split($1, hosts, ","); for (i in hosts) if (hosts[i] == host && $2 ~ /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+)$/ && $3 ~ /^[A-Za-z0-9+\/=]+$/) found=1 } END { exit !found }' <<< "$EVAL_VM_KNOWN_HOSTS" \
             || { echo "EVAL_VM_KNOWN_HOSTS must contain a pinned key for EVAL_VM_HOST ($EVAL_VM_HOST)." >&2; exit 1; }
           [[ "$GHCR_USERNAME" =~ ^[A-Za-z0-9-]+$ ]]

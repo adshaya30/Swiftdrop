@@ -191,8 +191,15 @@ jobs:
             exit 1
           fi
 
+          # Evaluation runs Caddy in Compose and leaves the frontend unpublished.
+          docker compose --file compose.yaml --file compose.evaluation.yaml config --quiet
+
       - name: Check Azure deployment script syntax
-        run: bash -n deploy/azure-vm-deploy.sh
+        shell: bash
+        run: |
+          bash -n deploy/azure-vm-deploy.sh
+          bash -n deploy/azure-vm-evaluation-deploy.sh
+          bash -n deploy/azure-vm-enable-https.sh
 
       - name: Validate frontend Nginx configuration
         run: >-
@@ -208,5 +215,13 @@ jobs:
           docker run --rm
           --env APP_DOMAIN
           --volume "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro"
+          caddy:2-alpine
+          caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: Validate evaluation Caddy configuration
+        shell: bash
+        run: >-
+          docker run --rm
+          --volume "$PWD/deploy/Caddyfile.evaluation:/etc/caddy/Caddyfile:ro"
           caddy:2-alpine
           caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile

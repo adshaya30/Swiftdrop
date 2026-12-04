@@ -1,6 +1,6 @@
-# HTTPS configuration for the Azure evaluation VM. Caddy runs as a VM service.
+# HTTPS configuration for the Azure evaluation VM. Caddy runs in Docker Compose.
 # Use with compose.yaml only; do not combine with compose.production.yaml.
-# The frontend is reachable only through loopback; Caddy owns public ports 80/443.
+# Caddy owns public ports 80/443 and the frontend has no host port bindings.
 
 x-java-environment: &java-environment
   JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError"
@@ -86,10 +86,24 @@ services:
   frontend:
     image: ${IMAGE_NAMESPACE:-swiftdrop}/frontend:${IMAGE_TAG_FRONTEND:-${IMAGE_TAG:-1.0.0}}
     mem_limit: 128m
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    mem_limit: 128m
     ports:
-      # api-gateway already reserves VM loopback port 8080 from compose.yaml.
-      # Keep the frontend private and use a separate loopback host port for Caddy.
-      - "127.0.0.1:18080:8080"
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile.evaluation:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+    networks:
+      - swiftdrop-net
 
   mailpit:
     image: axllent/mailpit
@@ -103,3 +117,7 @@ services:
       start_period: 10s
     networks:
       - swiftdrop-net
+
+volumes:
+  caddy_config:
+  caddy_data:

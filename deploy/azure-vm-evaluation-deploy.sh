@@ -5,15 +5,15 @@ umask 077
 ROOT_DIR=/opt/swiftdrop
 PROJECT=swiftdrop-evaluation
 SITE_DOMAIN=swiftdrop-demo.indiasouthcentral.cloudapp.azure.com
-FRONTEND_HEALTH_URL=http://127.0.0.1:18080/healthz
 PUBLIC_HEALTH_URL="https://${SITE_DOMAIN}/healthz"
 PUBLIC_API_HEALTH_URL="https://${SITE_DOMAIN}/api/v1/public/districts"
 ENV_FILE="$ROOT_DIR/.env"
 IMAGE_TAG_FILE="$ROOT_DIR/.env.evaluation-images"
 BACKUP_DIR="$ROOT_DIR/.evaluation-deployment-backups"
 SERVICES=(api-gateway auth-service parcel-service pricing-service delivery-service tracking-service notification-service ai-assistant frontend)
-INFRA_SERVICES=(postgres rabbitmq mailpit auth-service parcel-service pricing-service delivery-service tracking-service notification-service ai-assistant frontend api-gateway)
+INFRA_SERVICES=(postgres rabbitmq mailpit auth-service parcel-service pricing-service delivery-service tracking-service notification-service ai-assistant frontend api-gateway caddy)
 JAVA_SERVICES=(api-gateway auth-service parcel-service pricing-service delivery-service tracking-service notification-service)
+STACK_SERVICES=(postgres rabbitmq mailpit "${SERVICES[@]}")
 
 usage() {
   echo "Usage: $0 <40-character-commit-sha> <comma-separated-services-or--> <staged-compose.yaml> <staged-compose.evaluation.yaml>" >&2
@@ -85,18 +85,45 @@ check_public_ports() {
   compose config --format json | python3 -c '
 import json, sys
 config = json.load(sys.stdin)
-frontend_upstream = False
+caddy_ports = set()
+caddy_port_count = 0
+if "frontend" not in config.get("services", {}) or "caddy" not in config.get("services", {}):
+    raise SystemExit("Evaluation Compose must define frontend and caddy services")
+caddy = config["services"]["caddy"]
+if caddy.get("image") != "caddy:2-alpine":
+    raise SystemExit("Evaluation Caddy must use caddy:2-alpine")
+if "swiftdrop-net" not in (caddy.get("networks") or {}):
+    raise SystemExit("Evaluation Caddy must share the application network")
+mounts = {str(v.get("target")): v for v in caddy.get("volumes") or []}
+caddyfile = mounts.get("/etc/caddy/Caddyfile", {})
+if caddyfile.get("type") != "bind" or not caddyfile.get("read_only") \
+        or not str(caddyfile.get("source", "")).endswith("deploy/Caddyfile.evaluation"):
+    raise SystemExit("Evaluation Caddy must retain the read-only Caddyfile mount")
+for target, source in (("/data", "caddy_data"), ("/config", "caddy_config")):
+    volume = mounts.get(target, {})
+    if volume.get("type") != "volume" or str(volume.get("source")) not in (source, "swiftdrop-evaluation_" + source):
+        raise SystemExit("Evaluation Caddy named volume mapping changed for " + target)
 for name, service in config.get("services", {}).items():
+    if name == "frontend" and service.get("ports"):
+        raise SystemExit("Evaluation frontend must not publish host ports")
     for port in service.get("ports") or []:
         host = str(port.get("host_ip") or "")
         published = str(port.get("published") or "")
         target = str(port.get("target") or "")
+        if name == "caddy":
+            pair = (target, published)
+            if pair not in {("80", "80"), ("443", "443")} or port.get("protocol", "tcp") != "tcp":
+                raise SystemExit("Docker-managed Caddy may publish only TCP ports 80 and 443")
+            caddy_ports.add(pair)
+            caddy_port_count += 1
+            continue
+        dependencies = service.get("depends_on") or {}
+        if "caddy" in dependencies:
+            raise SystemExit("Application deployment targets must not depend on Caddy")
         if host not in ("127.0.0.1", "::1"):
             raise SystemExit("Application service " + name + " is not loopback-bound")
-        if name == "frontend" and host == "127.0.0.1" and published == "18080" and target == "8080":
-            frontend_upstream = True
-if not frontend_upstream:
-    raise SystemExit("Expected frontend binding 127.0.0.1:18080->8080 for the VM Caddy service")
+if caddy_ports != {("80", "80"), ("443", "443")} or caddy_port_count != 2:
+    raise SystemExit("Docker-managed Caddy must retain host mappings 80:80 and 443:443")
 '
 }
 
@@ -119,9 +146,6 @@ capture_failure_diagnostics() {
     fi
     printf '%s: %s\n' "$service" "$status" | tee -a "$diagnostic_dir/summary.txt" >&2
   done
-  systemctl status caddy --no-pager > "$diagnostic_dir/caddy-status.log" 2>&1 || true
-  journalctl -u caddy -n 100 --no-pager > "$diagnostic_dir/caddy-journal.log" 2>&1 || true
-  chmod 600 "$diagnostic_dir/caddy-status.log" "$diagnostic_dir/caddy-journal.log" 2>/dev/null || true
   echo "Private diagnostics saved on the VM at $diagnostic_dir (not copied to Actions logs)." >&2
 }
 
@@ -148,8 +172,6 @@ check_stack_health() {
       fi
     done
     if (( all_ready )) \
-      && systemctl is-active --quiet caddy \
-      && curl --fail --silent --max-time 10 "$FRONTEND_HEALTH_URL" >/dev/null 2>&1 \
       && curl --fail --silent --max-time 15 --resolve "${SITE_DOMAIN}:443:127.0.0.1" "$PUBLIC_API_HEALTH_URL" >/dev/null 2>&1 \
       && curl --fail --silent --max-time 15 --resolve "${SITE_DOMAIN}:443:127.0.0.1" "$PUBLIC_HEALTH_URL" >/dev/null 2>&1; then
       return 0
@@ -238,9 +260,9 @@ rollback() {
   fi
   restore_compose_files "$old_compose_backup" "$old_eval_backup" || status=1
   restore_previous_images || status=1
-  if ! compose up -d --no-build; then status=1; fi
+  if ! compose up -d --no-build "${STACK_SERVICES[@]}"; then status=1; fi
   if (( status == 0 )) && check_stack_health 300; then
-    echo "Application rollback passed container and HTTP health checks. PostgreSQL backup retained; database was not restored."
+    echo "Application rollback passed container and HTTPS health checks. PostgreSQL backup retained; database was not restored."
   else
     echo "Application rollback needs operator attention; inspect Compose status and logs. Data volumes were not removed." >&2
     status=1
@@ -261,13 +283,13 @@ on_error() {
 trap on_error ERR
 
 # Refuse to attach to a different Compose project or silently create empty databases.
-for volume in "${PROJECT}_pgdata" "${PROJECT}_rabbitmqdata"; do
-  docker volume inspect "$volume" >/dev/null 2>&1 || die "Expected persistent volume $volume is missing; refusing to create a fresh database."
+for volume in "${PROJECT}_pgdata" "${PROJECT}_rabbitmqdata" "${PROJECT}_caddy_data" "${PROJECT}_caddy_config"; do
+  docker volume inspect "$volume" >/dev/null 2>&1 || die "Expected persistent volume $volume is missing; refusing deployment."
 done
 
 echo "Checking the current evaluation stack before deployment."
-check_stack_health 180 || die "The current 12-container stack is not healthy; refusing to update it."
-check_public_ports || die "Compose must keep every application port private and bind frontend only to 127.0.0.1:18080."
+check_stack_health 180 || die "The current 13-container stack is not healthy; refusing to update it."
+check_public_ports || die "Compose must keep application ports private, leave frontend unpublished, and preserve Docker-managed Caddy on ports 80 and 443."
 
 free_kb="$(df -Pk "$ROOT_DIR" | awk 'NR == 2 {print $4}')"
 [[ "$free_kb" =~ ^[0-9]+$ ]] || die "Could not determine available disk space."
@@ -364,7 +386,7 @@ state_changed=1
 mv -f -- "$state_temp" "$IMAGE_TAG_FILE"
 
 echo "Updating the existing $PROJECT Compose project without rebuilding or removing volumes."
-compose up -d --no-build
+compose up -d --no-build "${STACK_SERVICES[@]}"
 
 if ! check_stack_health 360; then
   rollback || true
@@ -374,5 +396,5 @@ fi
 
 deployment_started=0
 compose_files_changed=0
-echo "Commit $RELEASE_SHA passed all 12 container health checks and the HTTP frontend/API checks."
+echo "Commit $RELEASE_SHA passed all 13 container health checks and the HTTPS frontend/API checks."
 echo "PostgreSQL and RabbitMQ named volumes were retained. PostgreSQL backup files are retained under $ROOT_DIR/backups/evaluation."
