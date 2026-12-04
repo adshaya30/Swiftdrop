@@ -1,5 +1,7 @@
 # SRS 1.4 / 11.1: Python 3.12, FastAPI, httpx, Anthropic SDK, official MCP SDK, pydantic.
 fastapi==0.165.0
+# FastAPI 0.165.0 uses the pre-1.46 positional OpenTelemetry logging API.
+opentelemetry-api<1.46
 uvicorn==0.55.0
 httpx==0.29.0
 anthropic==2.16.0

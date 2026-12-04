@@ -8,6 +8,7 @@ umask 077
 ROOT_DIR="/opt/swiftdrop"
 PROJECT="swiftdrop-evaluation"
 DOMAIN="swiftdrop-demo.indiasouthcentral.cloudapp.azure.com"
+EXPECTED_VM_IP="${1:-}"
 BACKUP_DIR="${ROOT_DIR}/backups/https/$(date -u +%Y%m%dT%H%M%SZ)"
 CADDYFILE_SOURCE="${ROOT_DIR}/deploy/Caddyfile.evaluation"
 CANDIDATE_COMPOSE="${ROOT_DIR}/deploy/compose.evaluation.next.yaml"
@@ -23,7 +24,8 @@ CORE_SERVICES=(postgres rabbitmq mailpit auth-service parcel-service pricing-ser
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 log() { printf '\n==> %s\n' "$*"; }
 
-[[ "${EUID}" -eq 0 ]] || die "Run with sudo: sudo bash deploy/azure-vm-enable-https.sh"
+[[ "${EUID}" -eq 0 ]] || die "Run with sudo: sudo bash deploy/azure-vm-enable-https.sh <evaluation-vm-ip>"
+[[ "$EXPECTED_VM_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || die "Pass the evaluation VM IPv4 address from EVAL_VM_HOST."
 cd "$ROOT_DIR"
 [[ -f .env && -f compose.yaml && -f compose.evaluation.yaml ]] \
   || die "The existing .env or Compose files are missing."
@@ -162,7 +164,7 @@ trap rollback EXIT
 
 log "Verify DNS, Compose project, and private frontend binding"
 resolved_ips="$(getent ahostsv4 "$DOMAIN" | awk '{print $1}' | sort -u)"
-grep -Fxq '172.128.33.235' <<< "$resolved_ips" || die "${DOMAIN} does not resolve to 172.128.33.235."
+grep -Fxq "$EXPECTED_VM_IP" <<< "$resolved_ips" || die "${DOMAIN} does not resolve to the evaluation VM at ${EXPECTED_VM_IP}."
 docker volume inspect "${PROJECT}_pgdata" >/dev/null 2>&1 || die "Existing PostgreSQL volume is missing; refusing to create a new database."
 docker volume inspect "${PROJECT}_rabbitmqdata" >/dev/null 2>&1 || die "Existing RabbitMQ volume is missing; refusing to create a new broker volume."
 
