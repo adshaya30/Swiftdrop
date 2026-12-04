@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from opentelemetry import _logs
 from fastapi.testclient import TestClient
 
 from app.config import ConfigError, Settings, load_settings
@@ -68,6 +69,12 @@ def test_health_never_exposes_the_key() -> None:
 def test_health_mock_provider(settings: Settings) -> None:
     with TestClient(create_app(settings)) as client:
         assert client.get("/health").json() == {"status": "UP", "provider": "mock", "providerConfigured": True}
+
+
+def test_health_with_configured_otel_logger_provider(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_logs, "get_logger_provider", lambda: object())
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/health").status_code == 200
 
 
 def test_request_id_is_echoed_and_generated(settings: Settings) -> None:
