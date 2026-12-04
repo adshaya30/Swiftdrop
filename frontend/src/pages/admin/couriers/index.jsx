@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
@@ -15,6 +16,7 @@ import TableRow from '@mui/material/TableRow';
 import Tabs from '@mui/material/Tabs';
 import Tab from '@mui/material/Tab';
 import Typography from '@mui/material/Typography';
+import AddIcon from '@mui/icons-material/Add';
 import { listCourierDeliveries, listCouriers } from '../../../api/adminDelivery';
 import EmptyState from '../../../components/EmptyState';
 import ErrorState from '../../../components/ErrorState';
@@ -23,6 +25,7 @@ import PageHeader from '../../../components/PageHeader';
 import StatusChip from '../../../components/StatusChip';
 import { tokens } from '../../../theme/theme';
 import { formatDateTime } from '../../../utils/format';
+import { CreateUserDialog, TempPasswordDialog } from '../users/CreateUserDialog';
 
 const cardSx = { border: `1px solid ${tokens.palette.border}`, borderRadius: tokens.radius.card };
 const ACTIVE_STATUSES = ['CREATED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'];
@@ -210,10 +213,14 @@ function CourierDeliveries({ courier, scope, onScopeChange, page, size, onPageCh
 }
 
 export default function AdminCouriersPage() {
+  const queryClient = useQueryClient();
   const [selectedCourier, setSelectedCourier] = useState(null);
   const [scope, setScope] = useState('today');
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [tempPassword, setTempPassword] = useState(null);
+  const [successMessage, setSuccessMessage] = useState(null);
 
   const couriersQuery = useQuery({
     queryKey: ['admin', 'couriers'],
@@ -235,9 +242,35 @@ export default function AdminCouriersPage() {
     setPage(0);
   };
 
+  const handleCourierCreated = (result) => {
+    setCreateOpen(false);
+    setTempPassword(result.temporaryPassword);
+    setSuccessMessage(`Courier ${result?.user?.fullName || ''} created successfully.`.trim());
+    queryClient.invalidateQueries({ queryKey: ['admin', 'couriers'] });
+  };
+
   return (
     <Box>
-      <PageHeader title="Courier workloads" subtitle="Active delivery counts and courier delivery history." />
+      <PageHeader
+        title="Courier workloads"
+        subtitle="Active delivery counts and courier delivery history."
+        action={(
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => setCreateOpen(true)}
+            sx={{ backgroundColor: tokens.palette.primary, fontWeight: 600 }}
+          >
+            Add Courier
+          </Button>
+        )}
+      />
+
+      {successMessage && (
+        <Alert severity="success" onClose={() => setSuccessMessage(null)} sx={{ mb: 2, borderRadius: tokens.radius.control }}>
+          {successMessage}
+        </Alert>
+      )}
 
       {couriersQuery.isPending && <LoadingState message="Loading courier workloads..." />}
       {couriersQuery.isError && (
@@ -277,6 +310,18 @@ export default function AdminCouriersPage() {
           )}
         </>
       )}
+
+      <CreateUserDialog
+        open={createOpen}
+        role="COURIER"
+        onClose={() => setCreateOpen(false)}
+        onCreated={handleCourierCreated}
+      />
+
+      <TempPasswordDialog
+        tempPassword={tempPassword}
+        onClose={() => setTempPassword(null)}
+      />
     </Box>
   );
 }

@@ -153,7 +153,11 @@ public class GoogleOAuthService {
      */
     @Transactional
     public CallbackOutcome handleCallback(String code, String state, String cookieState) {
-        // 1. State validation against cookie
+        // 1. Authorization code & state validation against cookie
+        if (code == null || code.isBlank()) {
+            log.warn("OAuth callback missing authorization code");
+            return CallbackOutcome.failure(publicBaseUrl + "/login?error=google_failed");
+        }
         if (state == null || state.isBlank() || cookieState == null || !state.equals(cookieState)) {
             log.warn("OAuth state mismatch or missing cookie: state={}, cookieState={}", state, cookieState);
             return CallbackOutcome.failure(publicBaseUrl + "/login?error=google_failed");

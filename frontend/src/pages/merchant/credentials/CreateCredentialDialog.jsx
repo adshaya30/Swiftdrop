@@ -15,6 +15,7 @@ import Typography from '@mui/material/Typography';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
 import { tokens } from '../../../theme/theme';
 import { createCredential } from '../../../api/merchantAccount';
+import { copyText } from '../../../utils/clipboard';
 import { applyServerErrors } from '../../../utils/format';
 
 /**
@@ -34,12 +35,7 @@ const NETWORK_ERROR = 'The server could not be reached. Please check your connec
 const inputSx = { '& .MuiOutlinedInput-root': { minHeight: tokens.controlHeight.standard } };
 
 async function writeToClipboard(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
+  return copyText(text);
 }
 
 function SecretField({ id, label, value, copyLabel, copied, onCopy }) {

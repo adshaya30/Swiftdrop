@@ -10,7 +10,7 @@ export const LIMITS = {
   businessRegistrationNo: { max: 40 },
   contactName: { min: 2, max: 100 },
   email: { max: 254 },
-  password: { min: 10, max: 64 },
+  password: { min: 8, max: 64 },
   addressLine1: { min: 1, max: 150 },
   city: { min: 1, max: 80 },
 };

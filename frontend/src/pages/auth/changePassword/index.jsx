@@ -53,7 +53,7 @@ export default function ChangePasswordPage() {
 
   const checks = useMemo(() => {
     return {
-      length: newPassword.length >= 10 && newPassword.length <= 64,
+      length: newPassword.length >= 8 && newPassword.length <= 64,
       upper: /[A-Z]/.test(newPassword),
       lower: /[a-z]/.test(newPassword),
       digit: /[0-9]/.test(newPassword),
@@ -184,7 +184,7 @@ export default function ChangePasswordPage() {
               id="newPassword"
               type={showNew ? 'text' : 'password'}
               fullWidth
-              placeholder="At least 10 characters with upper, lower, digit & special"
+              placeholder="At least 8 characters with upper, lower, digit & special"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               disabled={isSubmitting}
@@ -238,7 +238,7 @@ export default function ChangePasswordPage() {
               Password Requirements Checklist:
             </Typography>
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 0.8 }}>
-              <PolicyCheck label="10 to 64 characters" met={checks.length} />
+              <PolicyCheck label="8 to 64 characters" met={checks.length} />
               <PolicyCheck label="At least 1 uppercase (A-Z)" met={checks.upper} />
               <PolicyCheck label="At least 1 lowercase (a-z)" met={checks.lower} />
               <PolicyCheck label="At least 1 number (0-9)" met={checks.digit} />

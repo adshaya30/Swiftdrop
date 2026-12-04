@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 
-const requiredText = (min, max) => z.string().trim().min(min).max(max);
+const requiredText = (label, min, max) => z.string().trim()
+  .min(1, `${label} is required`)
+  .min(min, `${label} must be at least ${min} characters`)
+  .max(max, `${label} must not exceed ${max} characters`);
 // Empty optional inputs must not send invalid empty postal codes/emails to Java.
 const optionalText = (schema) => z.preprocess(
   (value) => typeof value === 'string' && value.trim() === '' ? undefined : value,
@@ -9,16 +12,20 @@ const optionalText = (schema) => z.preprocess(
 );
 
 // Mirror common-core PhoneNumberNormalizer (FR-PAR-005 / FR-AUTH-001).
-const phone = z.string().transform((raw) => {
-  const compact = raw.trim().replace(/[\s\-().[\]]/g, '');
-  if (compact.startsWith('+94')) return compact;
-  if (compact.startsWith('94')) return `+${compact}`;
-  if (compact.startsWith('0')) return `+94${compact.slice(1)}`;
-  return compact;
-}).pipe(z.string().regex(/^\+94[1-9][0-9]{8}$/, 'Enter a valid Sri Lankan phone number'));
+const phone = z.string()
+  .refine((raw) => raw.trim().length > 0, 'Phone number is required')
+  .transform((raw) => {
+    const compact = raw.trim().replace(/[\s\-().[\]]/g, '');
+    if (compact.startsWith('+94')) return compact;
+    if (compact.startsWith('94')) return `+${compact}`;
+    if (compact.startsWith('0')) return `+94${compact.slice(1)}`;
+    return compact;
+  })
+  .pipe(z.string().regex(/^\+94[1-9][0-9]{8}$/, 'Enter a valid Sri Lankan phone number'));
 
 const decimalText = z.union([z.string(), z.number().finite()])
   .transform((value) => String(value).trim())
+  .refine((value) => value.length > 0, 'Weight is required')
   .pipe(z.string().regex(/^\d+(?:\.\d{1,2})?$/, 'Use a decimal with at most two decimal places'));
 
 // Integer hundredths avoid rounding and preserve the submitted decimal text.
@@ -41,11 +48,11 @@ export function createDeliverySchema(referenceData) {
   const sizeCodes = new Set(referenceData.sizes.map(({ size }) => size));
   const districtCodes = new Set(referenceData.districts.map(({ code }) => code));
   const address = {
-    contactName: requiredText(2, 100),
+    contactName: requiredText('Contact name', 2, 100),
     contactPhone: phone,
-    addressLine1: requiredText(1, 150),
-    addressLine2: optionalText(z.string().trim().max(150)),
-    city: requiredText(1, 80),
+    addressLine1: requiredText('Address line 1', 1, 150),
+    addressLine2: optionalText(z.string().trim().max(150, 'Address line 2 must not exceed 150 characters')),
+    city: requiredText('City', 1, 80),
     districtCode: z.string().refine((code) => districtCodes.has(code), 'Select an available district'),
     postalCode: optionalText(z.string().trim().regex(/^[0-9]{5}$/, 'Enter a five-digit postal code')),
   };
