@@ -212,6 +212,40 @@ describe('TST-041 public tracking', () => {
     expect(source.closed).toBe(true);
   });
 
+  it('calls onStatus only when a stream event changes the status or update time', async () => {
+    api.get.mockResolvedValue({ data: publicView() });
+    const onStatus = vi.fn();
+    function CallbackProbe() {
+      useTrackingStream(TRACKING_NUMBER, { onStatus });
+      return null;
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <CallbackProbe />
+      </QueryClientProvider>
+    );
+
+    await waitFor(() => expect(MockEventSource.instances).toHaveLength(1));
+    const source = MockEventSource.instances[0];
+
+    // Snapshot identical to the initial fetch: no refetch needed.
+    act(() => source.emit('snapshot', publicView()));
+    expect(onStatus).not.toHaveBeenCalled();
+
+    // New status: owner pages must refetch.
+    act(() => source.emit('status', publicView({ status: 'IN_TRANSIT', updatedAt: '2026-11-12T07:00:00Z' })));
+    expect(onStatus).toHaveBeenCalledTimes(1);
+
+    // Same status, newer update time (e.g. courier assignment): refetch again.
+    act(() => source.emit('status', publicView({ status: 'IN_TRANSIT', updatedAt: '2026-11-12T07:05:00Z' })));
+    expect(onStatus).toHaveBeenCalledTimes(2);
+
+    // Duplicate frame: ignored.
+    act(() => source.emit('status', publicView({ status: 'IN_TRANSIT', updatedAt: '2026-11-12T07:05:00Z' })));
+    expect(onStatus).toHaveBeenCalledTimes(2);
+  });
+
   it('closes the previous SSE connection when the tracking number changes', async () => {
     api.get.mockImplementation((url) => {
       const number = String(url).includes(OTHER_NUMBER) ? OTHER_NUMBER : TRACKING_NUMBER;
