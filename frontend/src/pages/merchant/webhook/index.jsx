@@ -513,9 +513,6 @@ export default function MerchantWebhookPage() {
           <Typography variant="h6" sx={{ fontWeight: 700, color: tokens.palette.text, mb: 1 }}>
             Configuration & Secret
           </Typography>
-          <Typography variant="body2" sx={{ color: tokens.palette.mutedText, mb: 3 }}>
-            SwiftDrop delivers HMAC-SHA256 signed JSON payloads to your HTTPS endpoint when parcel statuses change.
-          </Typography>
 
           {initialLoading ? (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
