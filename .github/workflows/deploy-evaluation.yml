@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - develop
+  # Manual run rebuilds and redeploys every image (no "before" commit to diff against).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,6 +18,7 @@ concurrency:
 jobs:
   wait-for-ci:
     name: Wait for CI on this commit
+    if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -269,8 +272,8 @@ jobs:
             || { echo "EVAL_VM_KNOWN_HOSTS must contain a pinned key for EVAL_VM_HOST ($EVAL_VM_HOST)." >&2; exit 1; }
           ssh_dir="$RUNNER_TEMP/swiftdrop-evaluation-caddy-ssh"
           install -d -m 700 "$ssh_dir"
-          printf '%s\n' "$EVAL_VM_SSH_PRIVATE_KEY" > "$ssh_dir/deploy_key"
-          printf '%s\n' "$EVAL_VM_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          printf '%s\n' "$EVAL_VM_SSH_PRIVATE_KEY" | tr -d '\r' > "$ssh_dir/deploy_key"
+          printf '%s\n' "$EVAL_VM_KNOWN_HOSTS" | tr -d '\r' > "$ssh_dir/known_hosts"
           chmod 600 "$ssh_dir/deploy_key" "$ssh_dir/known_hosts"
           echo "SSH_DIR=$ssh_dir" >> "$GITHUB_ENV"
 
@@ -356,11 +359,14 @@ jobs:
           [[ "$EVAL_VM_USER" == "azureuser" ]] || { echo "Evaluation EVAL_VM_USER must be azureuser." >&2; exit 1; }
           awk -v host="$EVAL_VM_HOST" 'NF >= 3 { split($1, hosts, ","); for (i in hosts) if (hosts[i] == host && $2 ~ /^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp[0-9]+)$/ && $3 ~ /^[A-Za-z0-9+\/=]+$/) found=1 } END { exit !found }' <<< "$EVAL_VM_KNOWN_HOSTS" \
             || { echo "EVAL_VM_KNOWN_HOSTS must contain a pinned key for EVAL_VM_HOST ($EVAL_VM_HOST)." >&2; exit 1; }
-          [[ "$GHCR_USERNAME" =~ ^[A-Za-z0-9-]+$ ]]
+          # Values pasted from Windows can carry a trailing CR/LF; strip it before validating.
+          GHCR_USERNAME="$(printf '%s' "$GHCR_USERNAME" | tr -d '\r\n[:blank:]')"
+          [[ "$GHCR_USERNAME" =~ ^[A-Za-z0-9-]+$ ]] \
+            || { echo "Evaluation GHCR_USERNAME must be a GitHub username (letters, digits, hyphens only)." >&2; exit 1; }
           ssh_dir="$RUNNER_TEMP/swiftdrop-evaluation-ssh"
           install -d -m 700 "$ssh_dir"
-          printf '%s\n' "$EVAL_VM_SSH_PRIVATE_KEY" > "$ssh_dir/deploy_key"
-          printf '%s\n' "$EVAL_VM_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          printf '%s\n' "$EVAL_VM_SSH_PRIVATE_KEY" | tr -d '\r' > "$ssh_dir/deploy_key"
+          printf '%s\n' "$EVAL_VM_KNOWN_HOSTS" | tr -d '\r' > "$ssh_dir/known_hosts"
           chmod 600 "$ssh_dir/deploy_key" "$ssh_dir/known_hosts"
           echo "SSH_DIR=$ssh_dir" >> "$GITHUB_ENV"
 
@@ -381,7 +387,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s' "$GHCR_PULL_TOKEN" | ssh -i "$SSH_DIR/deploy_key" -p 22 \
+          GHCR_USERNAME="$(printf '%s' "$GHCR_USERNAME" | tr -d '\r\n[:blank:]')"
+          printf '%s' "$GHCR_PULL_TOKEN" | tr -d '\r\n[:blank:]' | ssh -i "$SSH_DIR/deploy_key" -p 22 \
             -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o UserKnownHostsFile="$SSH_DIR/known_hosts" \
             "$EVAL_VM_USER@$EVAL_VM_HOST" \
