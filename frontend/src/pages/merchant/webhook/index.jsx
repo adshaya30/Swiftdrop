@@ -47,6 +47,7 @@ import EmptyState from '../../../components/EmptyState';
 import ErrorState from '../../../components/ErrorState';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { formatDateTime } from '../../../utils/format';
+import { copyText } from '../../../utils/clipboard';
 import {
   getWebhook,
   saveWebhook,
@@ -367,11 +368,13 @@ export default function MerchantWebhookPage() {
     }
   };
 
-  const handleCopySecret = () => {
+  const handleCopySecret = async () => {
     if (displayedSecret) {
-      navigator.clipboard.writeText(displayedSecret);
-      setCopiedSecret(true);
-      setTimeout(() => setCopiedSecret(false), 2000);
+      const copied = await copyText(displayedSecret);
+      if (copied) {
+        setCopiedSecret(true);
+        setTimeout(() => setCopiedSecret(false), 2000);
+      }
     }
   };
 

@@ -12,6 +12,6 @@ public record ChangePasswordRequest(
         String currentPassword,
 
         @NotBlank(message = "New password is required")
-        @Size(min = 10, max = 64, message = "New password must be between 10 and 64 characters")
+        @Size(min = 8, max = 64, message = "New password must be between 8 and 64 characters")
         String newPassword
 ) {}

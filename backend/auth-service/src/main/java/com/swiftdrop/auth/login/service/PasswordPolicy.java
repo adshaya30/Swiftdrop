@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 
 /**
  * Validates passwords per FR-AUTH-002:
- * - 10-64 characters
+ * - 8-64 characters
  * - At least one uppercase letter
  * - At least one lowercase letter
  * - At least one digit
@@ -26,8 +26,8 @@ public class PasswordPolicy {
     public List<String> check(String password, String email) {
         List<String> violations = new ArrayList<>();
 
-        if (password == null || password.length() < 10 || password.length() > 64) {
-            violations.add("Password must be between 10 and 64 characters in length");
+        if (password == null || password.length() < 8 || password.length() > 64) {
+            violations.add("Password must be between 8 and 64 characters in length");
         }
 
         if (password != null) {

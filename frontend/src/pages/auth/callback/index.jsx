@@ -12,25 +12,36 @@ import { tokens } from '../../../theme/theme';
  * Restores session via POST /api/v1/auth/refresh and navigates to the role home.
  */
 export default function AuthCallbackPage() {
-  const { refresh } = useAuth();
+  const { user, status, refresh } = useAuth();
   const navigate = useNavigate();
+
   useEffect(() => {
     let isMounted = true;
 
+    function redirectForUser(currentUser) {
+      if (currentUser.mustChangePassword) {
+        navigate('/change-password', { replace: true });
+      } else if (currentUser.role && ROLE_HOMES[currentUser.role]) {
+        navigate(ROLE_HOMES[currentUser.role], { replace: true });
+      } else {
+        navigate('/customer/dashboard', { replace: true });
+      }
+    }
+
     async function handleOAuthSession() {
+      if (status === 'loading') return;
+      if (status === 'authenticated' && user) {
+        redirectForUser(user);
+        return;
+      }
+
       try {
         const result = await refresh();
         if (!isMounted) return;
 
-        const user = result?.user;
-        if (user) {
-          if (user.mustChangePassword) {
-            navigate('/change-password', { replace: true });
-          } else if (user.role && ROLE_HOMES[user.role]) {
-            navigate(ROLE_HOMES[user.role], { replace: true });
-          } else {
-            navigate('/customer/dashboard', { replace: true });
-          }
+        const refreshedUser = result?.user;
+        if (refreshedUser) {
+          redirectForUser(refreshedUser);
         } else {
           navigate('/login?error=google_failed', { replace: true });
         }
@@ -45,7 +56,7 @@ export default function AuthCallbackPage() {
     return () => {
       isMounted = false;
     };
-  }, [refresh, navigate]);
+  }, [user, status, refresh, navigate]);
 
   return (
     <Box

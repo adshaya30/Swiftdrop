@@ -121,11 +121,18 @@ Before starting any containers, you must generate the local `.env` configuration
 > `swiftdrop_private.pem` is mounted **strictly read-only** into `auth-service`. All other backend services receive only `swiftdrop_public.pem` for token signature validation.
 
 #### Google OAuth Setup (Optional)
-To enable Google Login (FR-AUTH-009):
+To enable Google Login and Sign-Up (FR-AUTH-009, FR-AUTH-010):
 1. Create OAuth 2.0 Web Client credentials in the Google Cloud Console.
-2. Set the Authorized Redirect URI to: `http://localhost:8080/api/v1/auth/google/callback`
-3. Add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` into `.env`.
-4. If left empty, the Google Login button is automatically hidden from the login screen without breaking local authentication.
+2. Register the **Authorized redirect URI** matching your deployment:
+   - Local development: `http://localhost:8080/api/v1/auth/google/callback`
+   - Public / production deployment (HTTPS required by Google for non-localhost origins; bare IP addresses are rejected by Google): `https://<host>/api/v1/auth/google/callback`
+3. Set the following variables in `.env`:
+   - `PUBLIC_BASE_URL=https://<host>` (or `http://localhost:8080` locally)
+   - `GOOGLE_CLIENT_ID=<your-client-id>`
+   - `GOOGLE_CLIENT_SECRET=<your-client-secret>`
+   - `GOOGLE_REDIRECT_URI=${PUBLIC_BASE_URL}/api/v1/auth/google/callback`
+   - `COOKIE_SECURE=true` when serving over HTTPS (`false` for plain HTTP / localhost)
+4. If `GOOGLE_CLIENT_ID` or `GOOGLE_CLIENT_SECRET` is left empty, the Google button is automatically hidden without affecting email/password login. New Google users become `CUSTOMER` accounts automatically; existing local emails cannot be merged and show an explanatory message.
 
 ---
 

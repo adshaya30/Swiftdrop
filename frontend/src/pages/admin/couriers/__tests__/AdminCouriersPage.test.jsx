@@ -6,9 +6,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { theme } from '../../../../theme/theme';
 import * as deliveryApi from '../../../../api/adminDelivery';
+import * as adminUsersApi from '../../../../api/adminUsers';
 import AdminCouriersPage from '../index.jsx';
 
 vi.mock('../../../../api/adminDelivery');
+vi.mock('../../../../api/adminUsers');
 
 const couriers = [
   {
@@ -179,5 +181,38 @@ describe('TST-040 Member #7 courier workloads', () => {
     expect(await screen.findByText('Deliveries unavailable')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /try again/i }));
     expect(await screen.findByRole('table', { name: 'today deliveries for Nimal Silva' })).toBeInTheDocument();
+  });
+
+  it('creates a courier from Admin Couriers, displays API errors in the form, and shows temporary password once', async () => {
+    adminUsersApi.createUser
+      .mockRejectedValueOnce({ status: 400, detail: 'Vehicle number is required', errors: [{ field: 'vehicleNumber', message: 'Invalid plate' }] })
+      .mockResolvedValueOnce({
+        user: { id: 'c-new', fullName: 'Ruwan Courier', role: 'COURIER', status: 'ACTIVE' },
+        temporaryPassword: 'TempCourier!9988',
+      });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: /Add Courier/i }));
+
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText(/Full Name/i), { target: { value: 'Ruwan Courier' } });
+    fireEvent.change(dialog.getByLabelText(/Email Address/i), { target: { value: 'ruwan@swiftdrop.lk' } });
+    fireEvent.change(dialog.getByLabelText(/Vehicle Number/i), { target: { value: 'WP-CAA-1234' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Create User' }));
+
+    expect(await dialog.findByRole('alert')).toHaveTextContent('Vehicle number is required');
+    expect(dialog.getByText('Invalid plate')).toBeInTheDocument();
+
+    fireEvent.click(dialog.getByRole('button', { name: 'Create User' }));
+    expect(await screen.findByText('Temporary Password Generated')).toBeInTheDocument();
+    expect(screen.getByText('TempCourier!9988')).toBeInTheDocument();
+    expect(adminUsersApi.createUser).toHaveBeenLastCalledWith({
+      fullName: 'Ruwan Courier',
+      email: 'ruwan@swiftdrop.lk',
+      phone: undefined,
+      role: 'COURIER',
+      vehicleType: 'MOTORBIKE',
+      vehicleNumber: 'WP-CAA-1234',
+    });
   });
 });

@@ -48,7 +48,7 @@ const registerSchema = z
       ),
     password: z
       .string()
-      .min(10, 'Password must be at least 10 characters')
+      .min(8, 'Password must be at least 8 characters')
       .max(64, 'Password cannot exceed 64 characters')
       .refine(hasUpper, 'Must contain at least one uppercase letter')
       .refine(hasLower, 'Must contain at least one lowercase letter')
@@ -275,7 +275,7 @@ export default function RegisterPage() {
                     type={showPassword ? 'text' : 'password'}
                     size="small"
                     fullWidth
-                    placeholder="At least 10 characters with upper, lower, digit & special"
+                    placeholder="At least 8 characters with upper, lower, digit & special"
                     autoComplete="new-password"
                     disabled={isSubmitting}
                     error={Boolean(errors.password)}
@@ -299,7 +299,7 @@ export default function RegisterPage() {
 
                   {/* Password requirements visual hints */}
                   <Box sx={{ mt: 0.6, display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
-                    <PolicyHint label="10-64 chars" met={enteredPassword.length >= 10 && enteredPassword.length <= 64} />
+                    <PolicyHint label="8-64 chars" met={enteredPassword.length >= 8 && enteredPassword.length <= 64} />
                     <PolicyHint label="Uppercase" met={hasUpper(enteredPassword)} />
                     <PolicyHint label="Lowercase" met={hasLower(enteredPassword)} />
                     <PolicyHint label="Number" met={hasDigit(enteredPassword)} />

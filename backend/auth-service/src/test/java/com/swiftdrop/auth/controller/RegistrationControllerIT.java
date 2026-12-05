@@ -241,7 +241,7 @@ class RegistrationControllerIT extends AbstractIntegrationTest {
     // -----------------------------------------------------------------------
 
     @Test
-    @DisplayName("Short password (< 10 chars) returns 400")
+    @DisplayName("Short password (< 8 chars) returns 400")
     void shortPassword_returns400() {
         Map<String, String> payload = validPayload();
         payload.put("password", "Short1!");

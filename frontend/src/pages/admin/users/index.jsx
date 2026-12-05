@@ -31,15 +31,23 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import LockResetOutlinedIcon from '@mui/icons-material/LockResetOutlined';
-import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
-import DoneIcon from '@mui/icons-material/Done';
 import * as adminUsersApi from '../../../api/adminUsers';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { tokens } from '../../../theme/theme';
 import { formatDateTime } from '../../../utils/format';
 import { useAuth } from '../../../context/AuthContext';
+import {
+  CreateUserDialog,
+  TempPasswordDialog,
+  VEHICLE_TYPES,
+  extractApiFormError,
+} from './CreateUserDialog';
 
-const VEHICLE_TYPES = ['MOTORBIKE', 'THREE_WHEELER', 'VAN'];
+function userStatusLabel(status) {
+  if (status === 'ACTIVE') return 'Active';
+  if (status === 'DEACTIVATED') return 'Deactivated';
+  return status || 'Unknown';
+}
 
 export default function AdminUsersPage() {
   const { user: currentUser } = useAuth();
@@ -59,15 +67,6 @@ export default function AdminUsersPage() {
   // Dialog states
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [createRole, setCreateRole] = useState('COURIER'); // 'COURIER' | 'ADMIN'
-  const [createForm, setCreateForm] = useState({
-    fullName: '',
-    email: '',
-    phone: '',
-    vehicleType: 'MOTORBIKE',
-    vehicleNumber: '',
-  });
-  const [createErrors, setCreateErrors] = useState({});
-  const [createSubmitting, setCreateSubmitting] = useState(false);
 
   // Edit dialog state
   const [editDialogOpen, setEditDialogOpen] = useState(false);
@@ -78,11 +77,11 @@ export default function AdminUsersPage() {
     vehicleType: '',
     vehicleNumber: '',
   });
+  const [editError, setEditError] = useState(null);
   const [editSubmitting, setEditSubmitting] = useState(false);
 
   // Temp Password Dialog
   const [tempPassword, setTempPassword] = useState(null);
-  const [tempPasswordCopied, setTempPasswordCopied] = useState(false);
 
   // Action Confirm Dialogs
   const [confirmDialog, setConfirmDialog] = useState({
@@ -124,54 +123,14 @@ export default function AdminUsersPage() {
   // Open Create Dialog
   const handleOpenCreate = (role) => {
     setCreateRole(role);
-    setCreateForm({
-      fullName: '',
-      email: '',
-      phone: '',
-      vehicleType: 'MOTORBIKE',
-      vehicleNumber: '',
-    });
-    setCreateErrors({});
     setCreateDialogOpen(true);
   };
 
-  const handleCreateSubmit = async (e) => {
-    e.preventDefault();
-    setCreateErrors({});
-
-    const errs = {};
-    if (!createForm.fullName.trim()) errs.fullName = 'Full name is required';
-    if (!createForm.email.trim()) errs.email = 'Email is required';
-    if (createRole === 'COURIER') {
-      if (!createForm.vehicleNumber.trim()) errs.vehicleNumber = 'Vehicle number is required';
-    }
-
-    if (Object.keys(errs).length > 0) {
-      setCreateErrors(errs);
-      return;
-    }
-
-    setCreateSubmitting(true);
-    try {
-      const payload = {
-        fullName: createForm.fullName.trim(),
-        email: createForm.email.trim(),
-        phone: createForm.phone.trim() || undefined,
-        role: createRole,
-        vehicleType: createRole === 'COURIER' ? createForm.vehicleType : undefined,
-        vehicleNumber: createRole === 'COURIER' ? createForm.vehicleNumber.trim() : undefined,
-      };
-
-      const result = await adminUsersApi.createUser(payload);
-      setCreateDialogOpen(false);
-      setTempPassword(result.temporaryPassword);
-      setTempPasswordCopied(false);
-      loadUsers();
-    } catch (err) {
-      setServerError(err.detail || 'Failed to create user.');
-    } finally {
-      setCreateSubmitting(false);
-    }
+  const handleUserCreated = (result) => {
+    setCreateDialogOpen(false);
+    setSuccessMessage(`${result?.user?.role === 'COURIER' ? 'Courier' : 'Administrator'} ${result?.user?.fullName || ''} created successfully.`.trim());
+    setTempPassword(result.temporaryPassword);
+    loadUsers();
   };
 
   // Open Edit Dialog
@@ -183,12 +142,19 @@ export default function AdminUsersPage() {
       vehicleType: user.courierProfile?.vehicleType || 'MOTORBIKE',
       vehicleNumber: user.courierProfile?.vehicleNumber || '',
     });
+    setEditError(null);
     setEditDialogOpen(true);
   };
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
     if (!selectedUser) return;
+    setEditError(null);
+
+    if (!editForm.fullName.trim() || editForm.fullName.trim().length < 2) {
+      setEditError('Full name must be between 2 and 100 characters.');
+      return;
+    }
 
     setEditSubmitting(true);
     try {
@@ -203,7 +169,9 @@ export default function AdminUsersPage() {
       setSuccessMessage('User updated successfully.');
       loadUsers();
     } catch (err) {
-      setServerError(err.detail || 'Failed to update user.');
+      const parsed = extractApiFormError(err, 'Failed to update user.');
+      const firstFieldMsg = Object.values(parsed.fieldErrors)[0];
+      setEditError(firstFieldMsg || parsed.detail);
     } finally {
       setEditSubmitting(false);
     }
@@ -285,7 +253,6 @@ export default function AdminUsersPage() {
           const res = await adminUsersApi.resetPassword(user.id);
           setConfirmDialog((prev) => ({ ...prev, open: false, loading: false }));
           setTempPassword(res.temporaryPassword);
-          setTempPasswordCopied(false);
           loadUsers();
         } catch (err) {
           setConfirmDialog((prev) => ({ ...prev, open: false, loading: false }));
@@ -295,12 +262,7 @@ export default function AdminUsersPage() {
     });
   };
 
-  const handleCopyPassword = () => {
-    if (tempPassword) {
-      navigator.clipboard.writeText(tempPassword);
-      setTempPasswordCopied(true);
-    }
-  };
+  // Reset Password handler end
 
   return (
     <Box sx={{ p: { xs: 2, sm: 3, md: 4 } }}>
@@ -464,7 +426,7 @@ export default function AdminUsersPage() {
                       </TableCell>
                       <TableCell>
                         <Chip
-                          label={u.status}
+                          label={userStatusLabel(u.status)}
                           size="small"
                           sx={{
                             fontWeight: 600,
@@ -488,30 +450,42 @@ export default function AdminUsersPage() {
                         </Typography>
                       </TableCell>
                       <TableCell align="right">
-                        <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 0.5 }}>
+                        <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 0.75 }}>
                           <Tooltip title="Edit Details">
-                            <IconButton size="small" onClick={() => handleOpenEdit(u)}>
+                            <IconButton size="small" aria-label={`Edit ${u.fullName}`} onClick={() => handleOpenEdit(u)}>
                               <EditOutlinedIcon fontSize="small" />
                             </IconButton>
                           </Tooltip>
 
                           {isActive ? (
-                            <Tooltip title="Deactivate User">
-                              <IconButton size="small" color="error" onClick={() => handleDeactivate(u)}>
-                                <BlockOutlinedIcon fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="error"
+                              startIcon={<BlockOutlinedIcon fontSize="small" />}
+                              aria-label={`Deactivate ${u.fullName}`}
+                              onClick={() => handleDeactivate(u)}
+                              sx={{ textTransform: 'none', fontWeight: 600, minHeight: 32 }}
+                            >
+                              Deactivate
+                            </Button>
                           ) : (
-                            <Tooltip title="Activate User">
-                              <IconButton size="small" color="success" onClick={() => handleActivate(u)}>
-                                <CheckCircleOutlineIcon fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              color="success"
+                              startIcon={<CheckCircleOutlineIcon fontSize="small" />}
+                              aria-label={`Activate ${u.fullName}`}
+                              onClick={() => handleActivate(u)}
+                              sx={{ textTransform: 'none', fontWeight: 600, minHeight: 32 }}
+                            >
+                              Activate
+                            </Button>
                           )}
 
                           {u.authProvider !== 'GOOGLE' && (
                             <Tooltip title="Reset Password">
-                              <IconButton size="small" onClick={() => handleResetPassword(u)}>
+                              <IconButton size="small" aria-label={`Reset password for ${u.fullName}`} onClick={() => handleResetPassword(u)}>
                                 <LockResetOutlinedIcon fontSize="small" />
                               </IconButton>
                             </Tooltip>
@@ -541,91 +515,12 @@ export default function AdminUsersPage() {
       </Card>
 
       {/* Create User Dialog */}
-      <Dialog open={createDialogOpen} onClose={() => setCreateDialogOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>
-          Create New {createRole === 'COURIER' ? 'Courier' : 'Administrator'}
-        </DialogTitle>
-        <Box component="form" onSubmit={handleCreateSubmit} noValidate>
-          <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <TextField
-              label="Full Name"
-              required
-              fullWidth
-              value={createForm.fullName}
-              onChange={(e) => setCreateForm({ ...createForm, fullName: e.target.value })}
-              error={Boolean(createErrors.fullName)}
-              helperText={createErrors.fullName}
-            />
-
-            <TextField
-              label="Email Address"
-              type="email"
-              required
-              fullWidth
-              value={createForm.email}
-              onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
-              error={Boolean(createErrors.email)}
-              helperText={createErrors.email}
-            />
-
-            <TextField
-              label="Phone Number"
-              fullWidth
-              placeholder="e.g. 0771234567"
-              value={createForm.phone}
-              onChange={(e) => setCreateForm({ ...createForm, phone: e.target.value })}
-            />
-
-            {createRole === 'COURIER' && (
-              <>
-                <FormControl fullWidth>
-                  <InputLabel id="vehicle-type-label">Vehicle Type</InputLabel>
-                  <Select
-                    labelId="vehicle-type-label"
-                    value={createForm.vehicleType}
-                    label="Vehicle Type"
-                    onChange={(e) => setCreateForm({ ...createForm, vehicleType: e.target.value })}
-                  >
-                    {VEHICLE_TYPES.map((vt) => (
-                      <MenuItem key={vt} value={vt}>
-                        {vt.replace('_', ' ')}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-
-                <TextField
-                  label="Vehicle Number"
-                  required
-                  fullWidth
-                  placeholder="e.g. WP-BBI-1234"
-                  value={createForm.vehicleNumber}
-                  onChange={(e) => setCreateForm({ ...createForm, vehicleNumber: e.target.value })}
-                  error={Boolean(createErrors.vehicleNumber)}
-                  helperText={createErrors.vehicleNumber}
-                />
-              </>
-            )}
-
-            <Alert severity="info" sx={{ mt: 1, borderRadius: tokens.radius.control }}>
-              A 16-character secure temporary password will be generated automatically and shown on the next screen.
-            </Alert>
-          </DialogContent>
-          <DialogActions sx={{ px: 3, pb: 2.5 }}>
-            <Button onClick={() => setCreateDialogOpen(false)} disabled={createSubmitting}>
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="contained"
-              disabled={createSubmitting}
-              sx={{ backgroundColor: tokens.palette.primary, fontWeight: 600 }}
-            >
-              {createSubmitting ? 'Creating...' : 'Create User'}
-            </Button>
-          </DialogActions>
-        </Box>
-      </Dialog>
+      <CreateUserDialog
+        open={createDialogOpen}
+        role={createRole}
+        onClose={() => setCreateDialogOpen(false)}
+        onCreated={handleUserCreated}
+      />
 
       {/* Edit User Dialog */}
       <Dialog open={editDialogOpen} onClose={() => setEditDialogOpen(false)} maxWidth="sm" fullWidth>
@@ -634,6 +529,11 @@ export default function AdminUsersPage() {
         </DialogTitle>
         <Box component="form" onSubmit={handleEditSubmit} noValidate>
           <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {editError && (
+              <Alert severity="error" role="alert" sx={{ borderRadius: tokens.radius.control }}>
+                {editError}
+              </Alert>
+            )}
             <TextField
               label="Full Name"
               required
@@ -693,47 +593,7 @@ export default function AdminUsersPage() {
       </Dialog>
 
       {/* One-time Temporary Password Dialog */}
-      <Dialog open={Boolean(tempPassword)} onClose={() => setTempPassword(null)} maxWidth="xs" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700, color: tokens.palette.text }}>
-          Temporary Password Generated
-        </DialogTitle>
-        <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          <Alert severity="warning" sx={{ borderRadius: tokens.radius.control }}>
-            Copy this temporary password now. For security, it will <strong>not be displayed again</strong>.
-          </Alert>
-
-          <Box
-            sx={{
-              p: 2,
-              borderRadius: tokens.radius.control,
-              backgroundColor: '#F1F5F9',
-              border: `1px solid ${tokens.palette.border}`,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <Typography variant="body1" sx={{ fontFamily: 'monospace', fontWeight: 700, fontSize: '1.1rem', letterSpacing: '0.05em' }}>
-              {tempPassword}
-            </Typography>
-            <Tooltip title={tempPasswordCopied ? 'Copied!' : 'Copy to clipboard'}>
-              <IconButton onClick={handleCopyPassword} color={tempPasswordCopied ? 'success' : 'primary'}>
-                {tempPasswordCopied ? <DoneIcon fontSize="small" /> : <ContentCopyOutlinedIcon fontSize="small" />}
-              </IconButton>
-            </Tooltip>
-          </Box>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
-          <Button
-            variant="contained"
-            fullWidth
-            onClick={() => setTempPassword(null)}
-            sx={{ backgroundColor: tokens.palette.primary, fontWeight: 600 }}
-          >
-            I Have Saved This Password
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <TempPasswordDialog tempPassword={tempPassword} onClose={() => setTempPassword(null)} />
 
       {/* Confirmation Dialog for Deactivate / Activate / Reset Password */}
       <ConfirmDialog

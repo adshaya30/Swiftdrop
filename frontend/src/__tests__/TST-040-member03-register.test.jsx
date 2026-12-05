@@ -282,8 +282,11 @@ describe('TST-040 Member 3: registration schema helpers', () => {
   it('passwordRules reports each rule', () => {
     const rules = Object.fromEntries(passwordRules('Str0ng!Pass#1', 'x@y.lk').map((r) => [r.id, r.met]));
     expect(rules).toEqual({ length: true, upper: true, lower: true, digit: true, special: true, email: true });
-    expect(passwordRules('short', '').find((r) => r.id === 'length').met).toBe(false);
+    expect(passwordRules('Abcd123!', '').find((r) => r.id === 'length').met).toBe(true);
+    expect(passwordRules('Abc123!', '').find((r) => r.id === 'length').met).toBe(false);
     expect(passwordRules('a'.repeat(65), '').find((r) => r.id === 'length').met).toBe(false);
+    expect(registerMerchantSchema.safeParse({ ...VALID, password: 'Abcd123!' }).success).toBe(true);
+    expect(registerMerchantSchema.safeParse({ ...VALID, password: 'Abc123!' }).success).toBe(false);
   });
 
   it('toRequestBody drops an empty registration number only', () => {

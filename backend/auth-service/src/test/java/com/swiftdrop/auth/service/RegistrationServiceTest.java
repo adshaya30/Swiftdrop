@@ -124,7 +124,13 @@ class RegistrationServiceTest {
     }
 
     @Test
-    @DisplayName("Password shorter than 10 chars throws (caught by @Size before service, but service also guards)")
+    @DisplayName("Valid 8-character strong password passes")
+    void validEightCharPassword_passes() {
+        service.validatePassword("Abcd123!", "test@example.com");
+    }
+
+    @Test
+    @DisplayName("Password shorter than 8 chars throws (caught by @Size before service, but service also guards)")
     void tooShort_throws() {
         assertThatThrownBy(() -> service.validatePassword("Short1!", "test@example.com"))
                 .isInstanceOf(PasswordPolicyException.class);

@@ -16,7 +16,7 @@ const getBaseUrl = () => {
 };
 
 export class ApiError extends Error {
-  constructor({ status, code = 'API_ERROR', detail = 'An unexpected error occurred', errors = [], traceId = null }) {
+  constructor({ status, code = 'API_ERROR', detail = 'An unexpected error occurred', errors = [], traceId = null, fee = null }) {
     super(detail);
     this.name = 'ApiError';
     this.status = status;
@@ -24,6 +24,9 @@ export class ApiError extends Error {
     this.detail = detail;
     this.errors = errors;
     this.traceId = traceId;
+    if (fee !== null && fee !== undefined) {
+      this.fee = fee;
+    }
   }
 }
 
@@ -241,6 +244,7 @@ function parseApiProblem(status, data) {
       detail: data.detail || data.error_description || data.message || 'Request failed',
       errors: Array.isArray(data.errors) ? data.errors : [],
       traceId: data.traceId || null,
+      fee: data.fee ?? null,
     });
   }
   return new ApiError({

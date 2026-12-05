@@ -166,6 +166,11 @@
   line-height: 1.5;
 }
 
+.customer-wizard-required {
+  color: #dc2626;
+  font-weight: 700;
+}
+
 .customer-wizard-card {
   min-width: 0;
   margin: 0;

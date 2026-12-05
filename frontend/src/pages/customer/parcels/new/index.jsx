@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { Button, MenuItem, TextField } from '@mui/material';
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Info, MapPin, Package, ReceiptText, RefreshCw, Truck } from 'lucide-react';
@@ -7,6 +7,7 @@ import LoadingState from '../../../../components/LoadingState';
 import { getDistricts } from '../../../../api/quotes';
 import { createParcel } from '../../../../api/customerParcels';
 import { applyServerErrors, formatMoney } from '../../../../utils/format';
+import { generateUuid } from '../../../../utils/uuid';
 import { createDeliveryResolver, createDeliverySchema } from './deliverySchema';
 import { useDeliveryQuote } from './useDeliveryQuote';
 import './wizard.css';
@@ -89,7 +90,7 @@ export default function NewParcelPage() {
 function DeliveryWizard({ reference }) {
   const navigate = useNavigate();
   const resolver = useMemo(() => createDeliveryResolver(reference), [reference]);
-  const { register, handleSubmit, setError, setFocus, formState: { errors } } = useForm({
+  const { control, register, handleSubmit, setError, setFocus, formState: { errors } } = useForm({
     resolver, shouldUnregister: false,
     defaultValues: { pickup: { ...addressDefaults }, dropoff: { ...addressDefaults, contactEmail: '' }, parcel: { weightKg: '', size: '', description: '' }, deliveryInstructions: '' },
   });
@@ -117,6 +118,11 @@ function DeliveryWizard({ reference }) {
     setMessage('');
     setStep(0);
   };
+  const backToQuote = () => {
+    setAttempt(null);
+    setMessage('');
+    setStep(1);
+  };
   const showQuote = (values) => {
     setDetails(values);
     setReplacementFee(null);
@@ -128,7 +134,7 @@ function DeliveryWizard({ reference }) {
     if (!completeFee(fee)) return;
     try {
       // FR-PAR-006: freeze body/key together for this confirmation screen.
-      setAttempt({ key: crypto.randomUUID(), body: JSON.parse(JSON.stringify({ ...details, expectedFee: fee.total })), fee });
+      setAttempt({ key: generateUuid(), body: JSON.parse(JSON.stringify({ ...details, expectedFee: fee.total })), fee });
       setMessage('');
       setStep(2);
     } catch {
@@ -177,14 +183,56 @@ function DeliveryWizard({ reference }) {
     }
   };
 
+  const formatLabel = (label, isRequired) => (isRequired ? <>
+    {label}
+    <span className="customer-wizard-required" aria-hidden="true"> *</span>
+    <span className="customer-wizard-sr-only"> (required)</span>
+  </> : label);
+
   const field = (path, label, options = {}) => {
     const problem = path.split('.').reduce((object, key) => object?.[key], errors);
-    return <TextField key={path} {...register(path)} label={label} fullWidth variant="outlined"
-      className="customer-wizard-field" slotProps={{
+    const { required: isRequired = false, select = false, children, helperText, ...rest } = options;
+    const labelNode = formatLabel(label, isRequired);
+    const commonProps = {
+      label: labelNode,
+      fullWidth: true,
+      variant: 'outlined',
+      className: 'customer-wizard-field',
+      required: isRequired,
+      error: Boolean(problem),
+      helperText: problem?.message || helperText,
+      slotProps: {
         input: { notched: false },
+        inputLabel: { required: false },
         select: { MenuProps: { slotProps: { paper: { className: 'customer-wizard-menu' } } } },
-      }}
-      {...options} error={Boolean(problem)} helperText={problem?.message || options.helperText} />;
+      },
+      ...rest,
+    };
+
+    if (select) {
+      return (
+        <Controller
+          key={path}
+          name={path}
+          control={control}
+          render={({ field: controllerField }) => (
+            <TextField
+              {...commonProps}
+              select
+              name={controllerField.name}
+              value={controllerField.value ?? ''}
+              onChange={controllerField.onChange}
+              onBlur={controllerField.onBlur}
+              inputRef={controllerField.ref}
+            >
+              {children}
+            </TextField>
+          )}
+        />
+      );
+    }
+
+    return <TextField key={path} {...register(path)} {...commonProps} />;
   };
   const address = ({ key: prefix, title, Icon }) => <fieldset key={prefix} className="customer-wizard-card" data-section={prefix} aria-labelledby={`delivery-${prefix}-title`}>
     <h3 id={`delivery-${prefix}-title`}><SectionTitle Icon={prefix === 'pickup' ? MapPin : Icon} kind={prefix}>{title}</SectionTitle></h3>
@@ -194,7 +242,7 @@ function DeliveryWizard({ reference }) {
       {field(`${prefix}.addressLine1`, 'Address line 1', { required: true, inputProps: { maxLength: 150 } })}
       {field(`${prefix}.addressLine2`, 'Address line 2 (optional)', { inputProps: { maxLength: 150 } })}
       {field(`${prefix}.city`, 'City', { required: true, inputProps: { maxLength: 80 } })}
-      {field(`${prefix}.districtCode`, 'District', { required: true, select: true, defaultValue: '', children: reference.districts.map((district) => <MenuItem key={district.code} value={district.code}>{district.name || district.code}</MenuItem>) })}
+      {field(`${prefix}.districtCode`, 'District', { required: true, select: true, children: reference.districts.map((district) => <MenuItem key={district.code} value={district.code}>{district.name || district.code}</MenuItem>) })}
       {field(`${prefix}.postalCode`, 'Postal code (optional)', { inputProps: { inputMode: 'numeric', maxLength: 5 } })}
       {prefix === 'dropoff' && field('dropoff.contactEmail', 'Email (optional)', { type: 'email', inputProps: { maxLength: 254 } })}
     </div>
@@ -212,7 +260,7 @@ function DeliveryWizard({ reference }) {
     <h2 className="customer-wizard-heading" tabIndex={-1} ref={heading}>{steps[step]}</h2>
     {message && <WizardNotice attention={uncertain}>{message}</WizardNotice>}
     {step === 0 && <form className="customer-wizard-content" noValidate onSubmit={handleSubmit(showQuote)}>
-      <p className="customer-wizard-note">Fields marked * are required.</p>
+      <p className="customer-wizard-note"><span className="customer-wizard-required" aria-hidden="true">*</span> required</p>
       <div className="customer-wizard-details-addresses">
         {addressSections.map(address)}
       </div>
@@ -220,7 +268,7 @@ function DeliveryWizard({ reference }) {
         <h3 id="delivery-parcel-title"><SectionTitle Icon={Package} kind="parcel">Parcel</SectionTitle></h3>
         <div className="customer-wizard-grid">
           {field('parcel.weightKg', 'Weight (kg)', { required: true, helperText: `Maximum ${reference.maxWeightKg} kg; up to two decimal places`, inputProps: { inputMode: 'decimal' } })}
-          {field('parcel.size', 'Parcel size', { required: true, select: true, defaultValue: '', children: reference.sizes.map((size) => <MenuItem key={size.size} value={size.size}>{size.size} — {size.description} ({formatMoney(size.surcharge)})</MenuItem>) })}
+          {field('parcel.size', 'Parcel size', { required: true, select: true, children: reference.sizes.map((size) => <MenuItem key={size.size} value={size.size}>{size.size} — {size.description} ({formatMoney(size.surcharge)})</MenuItem>) })}
           {field('parcel.description', 'Description (optional)', { multiline: true, minRows: 2, inputProps: { maxLength: 200 } })}
           {field('deliveryInstructions', 'Delivery instructions (optional)', { multiline: true, minRows: 2, inputProps: { maxLength: 300 } })}
         </div>
@@ -265,6 +313,7 @@ function DeliveryWizard({ reference }) {
       </section>
       <FeeBreakdown fee={attempt.fee} confirmation />
       <div className="customer-wizard-actions">
+        <Button variant="outlined" startIcon={<ArrowLeft size={18} />} disabled={pending || uncertain} onClick={backToQuote}>Back to quote</Button>
         <Button variant="outlined" startIcon={<ArrowLeft size={18} />} disabled={pending || uncertain} onClick={backToDetails}>Edit details</Button>
         <Button variant="contained" endIcon={<Check size={18} />} disabled={pending} onClick={submit}>{pending ? 'Submitting…' : uncertain ? 'Retry same request' : 'Confirm delivery'}</Button>
       </div>

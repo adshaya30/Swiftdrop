@@ -160,6 +160,19 @@ class GoogleOAuthServiceTest {
     class CallbackProcessingTests {
 
         @Test
+        @DisplayName("handleCallback redirects with google_failed when authorization code is missing")
+        void handleCallback_missingCode_redirectsWithFailed() {
+            GoogleOAuthService.CallbackOutcome outcome = googleOAuthService.handleCallback(
+                    null,
+                    "state123",
+                    "state123"
+            );
+
+            assertThat(outcome.redirectUrl()).isEqualTo("http://localhost:5173/login?error=google_failed");
+            assertThat(outcome.refreshCookie()).isNull();
+        }
+
+        @Test
         @DisplayName("handleCallback redirects with google_failed when cookie state is missing")
         void handleCallback_missingCookieState_redirectsWithFailed() {
             GoogleOAuthService.CallbackOutcome outcome = googleOAuthService.handleCallback(

@@ -25,10 +25,17 @@ class PasswordPolicyTest {
     }
 
     @Test
-    @DisplayName("TST-013: Password shorter than 10 characters is rejected")
+    @DisplayName("TST-013: Valid 8-character password passes all checks")
+    void eightCharValidPasswordPasses() {
+        List<String> violations = passwordPolicy.check("Abcd123!", "kasun.perera@example.lk");
+        assertThat(violations).isEmpty();
+    }
+
+    @Test
+    @DisplayName("TST-013: Password shorter than 8 characters is rejected")
     void shortPasswordRejected() {
-        List<String> violations = passwordPolicy.check("Sh0rt!", "kasun@example.lk");
-        assertThat(violations).anyMatch(v -> v.contains("between 10 and 64"));
+        List<String> violations = passwordPolicy.check("Sh0rt!1", "kasun@example.lk");
+        assertThat(violations).anyMatch(v -> v.contains("between 8 and 64"));
     }
 
     @Test

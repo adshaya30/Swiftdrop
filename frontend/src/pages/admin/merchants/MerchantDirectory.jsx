@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Link from '@mui/material/Link';
 import MenuItem from '@mui/material/MenuItem';
 import Paper from '@mui/material/Paper';
@@ -144,6 +145,7 @@ export default function MerchantDirectory({ lockedStatus = null, title = 'Mercha
                   Discount
                 </TableCell>
                 <TableCell sx={headCellSx}>Registered</TableCell>
+                <TableCell sx={headCellSx} align="right">Action</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -165,6 +167,26 @@ export default function MerchantDirectory({ lockedStatus = null, title = 'Mercha
                   </TableCell>
                   <TableCell align="right">{formatPercent(merchant.discountPercent)}</TableCell>
                   <TableCell sx={{ whiteSpace: 'nowrap' }}>{formatDate(merchant.createdAt)}</TableCell>
+                  <TableCell align="right">
+                    <Button
+                      component={RouterLink}
+                      to={`/admin/merchants/${merchant.id}`}
+                      size="small"
+                      variant={merchant.status === 'PENDING' ? 'contained' : 'outlined'}
+                      sx={{
+                        minHeight: 36,
+                        fontWeight: 600,
+                        ...(merchant.status === 'PENDING'
+                          ? {
+                              backgroundColor: tokens.palette.primary,
+                              '&:hover': { backgroundColor: tokens.palette.primaryHover },
+                            }
+                          : {}),
+                      }}
+                    >
+                      {merchant.status === 'PENDING' ? 'Review' : 'View'}
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
