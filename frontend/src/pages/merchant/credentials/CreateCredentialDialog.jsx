@@ -13,6 +13,8 @@ import DialogTitle from '@mui/material/DialogTitle';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import ContentCopyOutlinedIcon from '@mui/icons-material/ContentCopyOutlined';
+import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
+import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined';
 import { tokens } from '../../../theme/theme';
 import { createCredential } from '../../../api/merchantAccount';
 import { applyServerErrors } from '../../../utils/format';
@@ -25,8 +27,10 @@ import { applyServerErrors } from '../../../utils/format';
  * cleared when the dialog closes. In phase 2 the dialog cannot be dismissed by Escape or a click outside, so the secret is not lost by accident.
  */
 
+const LABEL_MAX = 50;
+
 export const labelSchema = z.object({
-  label: z.string().trim().min(1, 'Label is required').max(50, 'Label must not exceed 50 characters'),
+  label: z.string().trim().min(1, 'Label is required').max(LABEL_MAX, 'Label must not exceed 50 characters'),
 });
 
 const LIMIT_MESSAGE = 'You already have 2 active credentials, which is the maximum. Revoke one first, then try again.';
@@ -42,27 +46,33 @@ async function writeToClipboard(text) {
   }
 }
 
-function SecretField({ id, label, value, copyLabel, copied, onCopy }) {
+function SecretField({ id, label, hint, value, copyLabel, copied, onCopy }) {
   return (
     <Box>
-      <Typography component="label" htmlFor={id} sx={{ display: 'block', fontWeight: 600, fontSize: '0.875rem', mb: 0.5 }}>
+      <Typography component="label" htmlFor={id} sx={{ display: 'block', fontWeight: 600, fontSize: '0.875rem', mb: 0.25 }}>
         {label}
       </Typography>
+      {hint && (
+        <Typography variant="caption" sx={{ display: 'block', color: tokens.palette.mutedText, mb: 0.75 }}>
+          {hint}
+        </Typography>
+      )}
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'stretch' }}>
         <TextField
           id={id}
           value={value}
           size="small"
           fullWidth
-          sx={inputSx}
-          slotProps={{ htmlInput: { readOnly: true, spellCheck: false, autoComplete: 'off' } }}
+          sx={{ ...inputSx, '& input': { fontFamily: 'monospace', fontSize: '0.875rem' } }}
+          slotProps={{ htmlInput: { readOnly: true, spellCheck: false, autoComplete: 'off', onFocus: (event) => event.target.select() } }}
         />
         <Button
-          variant="outlined"
+          variant={copied ? 'contained' : 'outlined'}
+          color={copied ? 'success' : 'primary'}
           onClick={onCopy}
-          startIcon={<ContentCopyOutlinedIcon />}
+          startIcon={copied ? <CheckOutlinedIcon /> : <ContentCopyOutlinedIcon />}
           aria-label={copyLabel}
-          sx={{ whiteSpace: 'nowrap', minHeight: tokens.controlHeight.standard }}
+          sx={{ whiteSpace: 'nowrap', minWidth: 104, minHeight: tokens.controlHeight.standard }}
         >
           {copied ? 'Copied' : 'Copy'}
         </Button>
@@ -82,6 +92,7 @@ export default function CreateCredentialDialog({ open, onClose }) {
     handleSubmit,
     setError,
     reset,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm({ resolver: zodResolver(labelSchema), defaultValues: { label: '' } });
 
@@ -114,6 +125,7 @@ export default function CreateCredentialDialog({ open, onClose }) {
     setCopied((previous) => ({ ...previous, [key]: ok }));
   };
 
+  const labelLength = (watch('label') || '').length;
   const submitting = isSubmitting;
   const showingSecret = Boolean(created);
 
@@ -137,6 +149,12 @@ export default function CreateCredentialDialog({ open, onClose }) {
       {showingSecret ? (
         <>
           <DialogContent sx={{ display: 'grid', gap: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: tokens.status.DELIVERED.text }}>
+              <CheckCircleOutlineIcon fontSize="small" />
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                Your credential "{created.label}" is ready.
+              </Typography>
+            </Box>
             <Alert severity="warning" sx={{ borderRadius: tokens.radius.control }}>
               <strong>Copy your client secret now.</strong> You will not see it again. If you lose it, revoke this
               credential and create a new one.
@@ -144,6 +162,7 @@ export default function CreateCredentialDialog({ open, onClose }) {
             <SecretField
               id="credential-client-id"
               label="Client ID"
+              hint="Identifies your system. You can see it later on this page."
               value={created.clientId}
               copyLabel="Copy client ID"
               copied={copied.clientId}
@@ -152,6 +171,7 @@ export default function CreateCredentialDialog({ open, onClose }) {
             <SecretField
               id="credential-client-secret"
               label="Client secret"
+              hint="Works like a password. Paste it into your system's settings now."
               value={created.clientSecret}
               copyLabel="Copy client secret"
               copied={copied.clientSecret}
@@ -190,7 +210,8 @@ export default function CreateCredentialDialog({ open, onClose }) {
               </Alert>
             )}
             <Typography variant="body2" sx={{ color: tokens.palette.mutedText }}>
-              Give the credential a name that tells you which system uses it. You can have at most 2 active credentials.
+              Give the credential a name that tells you which system uses it, so you can recognise it later. You can have
+              at most 2 active credentials.
             </Typography>
             <Box>
               <Typography component="label" htmlFor="credential-label" sx={{ display: 'block', fontWeight: 600, fontSize: '0.875rem', mb: 0.5 }}>
@@ -204,11 +225,14 @@ export default function CreateCredentialDialog({ open, onClose }) {
                 placeholder="e.g. Production store"
                 disabled={submitting}
                 error={Boolean(errors.label)}
-                helperText={errors.label?.message}
+                helperText={errors.label?.message || `${labelLength}/${LABEL_MAX} characters`}
                 sx={inputSx}
                 {...register('label')}
               />
             </Box>
+            <Typography variant="caption" sx={{ color: tokens.palette.mutedText }}>
+              Next, you will get a client ID and a client secret. Keep this window open until you have saved them.
+            </Typography>
           </DialogContent>
           <DialogActions sx={{ px: 3, pb: 2 }}>
             <Button onClick={closeAndForget} disabled={submitting} sx={{ color: tokens.palette.mutedText }}>
