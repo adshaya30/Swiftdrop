@@ -145,14 +145,7 @@ public class TrackingEventHandlers {
         parcel.setUpdatedAt(Instant.now());
         parcelRepo.save(parcel);
 
-        // Push to SSE emitters AFTER transaction commits (FR-TRK-003)
-        String trackingNumber = parcel.getTrackingNumber();
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                sseEmitterService.sendStatusUpdate(trackingNumber, parcel);
-            }
-        });
+        pushAfterCommit(parcel);
 
         log.info("Status changed for {} to {}", data.trackingNumber(), data.status());
     }
@@ -169,6 +162,8 @@ public class TrackingEventHandlers {
         parcel.setCourierFirstName(data.courierFirstName());
         parcel.setUpdatedAt(Instant.now());
         parcelRepo.save(parcel);
+        // Open owner pages refetch on the newer updatedAt (public payload carries no courier identity).
+        pushAfterCommit(parcel);
         log.info("Courier assigned to parcel {}", data.parcelId());
     }
 
@@ -184,7 +179,19 @@ public class TrackingEventHandlers {
         parcel.setCourierFirstName(null);
         parcel.setUpdatedAt(Instant.now());
         parcelRepo.save(parcel);
+        pushAfterCommit(parcel);
         log.info("Courier unassigned from parcel {}", data.parcelId());
+    }
+
+    /** Push the current public view to SSE emitters only after the transaction commits (FR-TRK-003). */
+    private void pushAfterCommit(TrackingParcel parcel) {
+        String trackingNumber = parcel.getTrackingNumber();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                sseEmitterService.sendStatusUpdate(trackingNumber, parcel);
+            }
+        });
     }
 
     /**

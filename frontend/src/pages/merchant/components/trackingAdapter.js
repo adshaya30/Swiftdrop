@@ -41,6 +41,7 @@ export function useOnStatusChange(view, onChange) {
  * module load, so the hook order never changes between renders.
  */
 export function useStatusChanges(trackingNumber, onChange) {
-  const live = streamHook ? streamHook(trackingNumber || null, { onStatus: onChange }) : null;
+  // Change detection happens once, in useOnStatusChange, so onChange is not also passed to the stream hook.
+  const live = streamHook ? streamHook(trackingNumber || null) : null;
   useOnStatusChange(live?.data, onChange);
 }
