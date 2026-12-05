@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - develop
+  # Manual run rebuilds and redeploys every image (no "before" commit to diff against).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,6 +18,7 @@ concurrency:
 jobs:
   wait-for-ci:
     name: Wait for CI on this commit
+    if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
