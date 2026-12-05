@@ -217,7 +217,10 @@ export default function MerchantWebhookPage() {
         params.status = statusFilter;
       }
       const res = await listDeliveries(params);
-      if (res && res.content) {
+      if (Array.isArray(res?.items)) {
+        setDeliveries(res.items);
+        setTotalDeliveries(res.totalItems ?? res.items.length);
+      } else if (res && res.content) {
         setDeliveries(res.content);
         setTotalDeliveries(res.totalElements ?? res.content.length);
       } else if (Array.isArray(res)) {
@@ -512,9 +515,6 @@ export default function MerchantWebhookPage() {
         <CardContent sx={{ p: { xs: 2, md: 3 } }}>
           <Typography variant="h6" sx={{ fontWeight: 700, color: tokens.palette.text, mb: 1 }}>
             Configuration & Secret
-          </Typography>
-          <Typography variant="body2" sx={{ color: tokens.palette.mutedText, mb: 3 }}>
-            SwiftDrop delivers HMAC-SHA256 signed JSON payloads to your HTTPS endpoint when parcel statuses change.
           </Typography>
 
           {initialLoading ? (
