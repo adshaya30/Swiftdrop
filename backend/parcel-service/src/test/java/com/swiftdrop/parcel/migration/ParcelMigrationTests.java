@@ -77,7 +77,10 @@ class ParcelMigrationTests extends AbstractParcelDatabaseTest {
             assertThat(jdbc.queryForObject("SELECT attempts FROM outbox_events WHERE id=?", Integer.class, eventId)).isZero();
             assertThat(jdbc.queryForList("SELECT indexname FROM pg_indexes WHERE tablename='parcels'", String.class))
                     .contains("idx_parcels_customer_created", "idx_parcels_merchant_created", "idx_parcels_status_created", "idx_parcels_terminal_at", "uq_parcels_merchant_reference");
-            assertThat(jdbc.queryForObject("SELECT to_regclass('processed_events') IS NULL", Boolean.class)).isTrue();
+            assertThat(jdbc.queryForObject("SELECT to_regclass('processed_events') IS NOT NULL", Boolean.class)).isTrue();
+            assertThat(jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM information_schema.columns WHERE table_name='parcels' AND column_name='courier_first_name'",
+                    Integer.class)).isEqualTo(1);
         } finally {
             jdbc.update("DELETE FROM idempotency_keys WHERE parcel_id=?", saved.getId());
             jdbc.update("DELETE FROM outbox_events WHERE id=?", eventId);

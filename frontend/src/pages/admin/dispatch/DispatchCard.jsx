@@ -48,7 +48,7 @@ export function DispatchCard() {
               <Stat label="In progress" value={query.data.inProgress} />
               <Stat label="Active couriers" value={query.data.activeCouriers} />
             </Box>
-            <Button component={RouterLink} to="/admin/parcels/unassigned" variant="outlined" sx={{ mt: 2 }}>
+            <Button component={RouterLink} to="/admin/dispatch" variant="outlined" sx={{ mt: 2 }}>
               Open dispatch queue
             </Button>
           </>

@@ -25,6 +25,7 @@ public interface MerchantAdminMapper {
     @Mapping(target = "status", source = "merchant.status")
     @Mapping(target = "statusReason", source = "merchant.statusReason")
     @Mapping(target = "discountPercent", source = "merchant.discountPercent")
+    @Mapping(target = "requiresOrderApproval", source = "merchant.requiresOrderApproval")
     @Mapping(target = "decidedAt", source = "merchant.decidedAt")
     @Mapping(target = "decidedBy", source = "merchant.decidedBy")
     @Mapping(target = "createdAt", source = "merchant.createdAt")

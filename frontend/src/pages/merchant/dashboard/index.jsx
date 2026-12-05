@@ -20,7 +20,7 @@ import { tokens } from '../../../theme/theme';
 /** FR-UI-008: the merchant dashboard refreshes every 30 s. */
 export const REFRESH_MS = 30000;
 
-const ACTIVE = ['CREATED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'];
+const ACTIVE = ['PENDING_CONFIRMATION', 'CREATED', 'PICKED_UP', 'IN_TRANSIT', 'OUT_FOR_DELIVERY'];
 const ALL = [...ACTIVE, 'DELIVERED', 'FAILED', 'CANCELLED'];
 
 const cardSx = { height: '100%' };
@@ -155,7 +155,9 @@ export default function MerchantDashboardPage() {
       <PageHeader title="Merchant dashboard" subtitle="Your orders at a glance. Updated every 30 seconds." />
 
       <Alert severity="info" sx={{ mb: 3 }}>
-        Orders are created by your store through the SwiftDrop merchant API, not on this website.{' '}
+        Orders are created by your store through the SwiftDrop merchant API, not on this website. By default,
+        API-created orders enter dispatch immediately (Created); merchants with opt-in order approval enabled receive
+        orders in Pending confirmation until approved from Orders or Order Detail.{' '}
         <Link component={RouterLink} to="/merchant/credentials">Manage your API credentials</Link>.
       </Alert>
 

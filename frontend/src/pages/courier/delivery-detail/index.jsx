@@ -593,7 +593,7 @@ export function CourierDeliveryDetailPage() {
         <form onSubmit={handleDeliveredSubmit}>
           <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <TextField
-              label="Recipient Name *"
+              label="Recipient Name"
               required
               fullWidth
               value={recipientName}
@@ -701,7 +701,7 @@ export function CourierDeliveryDetailPage() {
         <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: 1 }}>
           <TextField
             select
-            label="Reason for Failure *"
+            label="Reason for Failure"
             required
             fullWidth
             value={failureReason}
@@ -718,7 +718,7 @@ export function CourierDeliveryDetailPage() {
           </TextField>
 
           <TextField
-            label={failureReason === 'OTHER' ? 'Reason Details *' : 'Optional Explanation'}
+            label={failureReason === 'OTHER' ? 'Reason Details' : 'Optional Explanation'}
             required={failureReason === 'OTHER'}
             fullWidth
             multiline

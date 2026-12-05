@@ -55,8 +55,9 @@ services:
       SMTP_AUTH: "true"
       SMTP_STARTTLS_ENABLE: "true"
       SMTP_STARTTLS_REQUIRED: "true"
-      WEBHOOK_ALLOW_PRIVATE_TARGETS: "false"
-      WEBHOOK_ALLOW_HTTP: "false"
+      WEBHOOK_ALLOW_PRIVATE_TARGETS: ${WEBHOOK_ALLOW_PRIVATE_TARGETS:-false}
+      WEBHOOK_ALLOW_HTTP: ${WEBHOOK_ALLOW_HTTP:-false}
+      WEBHOOK_ALLOWED_HTTP_HOSTS: ${WEBHOOK_ALLOWED_HTTP_HOSTS:-mock-merchant}
 
   ai-assistant:
     mem_limit: 256m

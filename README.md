@@ -74,7 +74,7 @@ SwiftDrop operates as nine decoupled services fronted by a single reactive API G
 - **delivery-service** (Port 8084): Dispatcher assignments, courier workload management, mobile proof of delivery (photo upload & resizing).
 - **tracking-service** (Port 8085): Public and customer parcel tracking, SSE real-time tracking stream, audit timeline projection.
 - **notification-service** (Port 8086): Asynchronous email (SMTP/Mailpit) & SMS notification delivery, signed merchant webhooks with retry schedule.
-- **frontend** (Vite Dev 5173, Production Nginx 8080): React 18 SPA with Material UI, React Hook Form with Zod, and TanStack Query.
+- **frontend** (Vite Dev 5173, Production Nginx 8080): React 19 SPA with Material UI v7, React Hook Form with Zod, and TanStack Query.
 - **common-core & common-lib**: Shared pure-Java contracts, transactional outbox engine (`outbox_events`), security filters, and exception handling.
 
 For complete architectural diagrams and design patterns, see [`docs/design/DESIGN.md`](file:///docs/design/DESIGN.md) and [`docs/design/deployment-diagram.md`](file:///docs/design/deployment-diagram.md).
@@ -214,7 +214,16 @@ When `DEMO_SEED_ENABLED=true` in `.env`, the demo seed users defined in FR-AUTH-
 | **Customer** | `customer@example.com` | Value of `DEMO_USER_PASSWORD` in `.env` |
 | **Merchant** | `merchant@store.lk` | Value of `DEMO_USER_PASSWORD` in `.env` |
 
-### Webhook Demo Delays
+### Webhook Demo Setup & Delays
+To test HMAC-SHA256 webhooks end-to-end with the built-in `mock-merchant` receiver:
+1. Start the stack with `--profile demo` (`docker compose -f compose.yaml -f compose.override.yaml --profile demo up -d --build`).
+2. Ensure `WEBHOOK_ALLOWED_HTTP_HOSTS=mock-merchant` is set (default in `compose.yaml`), allowing plain HTTP only to the `mock-merchant` container while keeping HTTPS-only/SSRF protection for all other hosts.
+3. In the Merchant Portal (**Webhooks** page), save the webhook target URL as:
+   ```text
+   http://mock-merchant:9000/webhook
+   ```
+4. Copy the generated signing secret (`whsec_...`) displayed once, click **Send Test Ping**, and inspect the verified payload + **Delivery Log**. View received requests in the `mock-merchant` UI at `http://localhost:9090` (or via SSH tunnel `-L 9090:127.0.0.1:9090` on remote VMs).
+
 For fast demonstrations of webhook retry schedules, set in `.env`:
 ```env
 WEBHOOK_RETRY_DELAYS=PT5S,PT10S,PT15S,PT20S,PT30S
@@ -434,6 +443,12 @@ No key and no running services are needed: the SwiftDrop services and the LLM ar
 ## 13. Project Reference Documentation
 
 - Detailed System Requirements: [`docs/SRS.md`](file:///docs/SRS.md)
+- System Architecture, Security & API Overview: [`docs/design/DESIGN.md`](file:///docs/design/DESIGN.md)
+- Service ER Diagrams: [`auth-er.md`](file:///docs/design/auth-er.md), [`parcel-er.md`](file:///docs/design/parcel-er.md), [`pricing-er.md`](file:///docs/design/pricing-er.md), [`delivery-er.md`](file:///docs/design/delivery-er.md), [`tracking-er.md`](file:///docs/design/tracking-er.md), [`notification-er.md`](file:///docs/design/notification-er.md)
+- Azure VM HTTPS Deployment & SSH Tunnels: [`docs/DEPLOY_AZURE.md`](file:///docs/DEPLOY_AZURE.md)
+- Requirements Traceability Matrix: [`docs/REQUIREMENTS_TRACEABILITY.md`](file:///docs/REQUIREMENTS_TRACEABILITY.md)
+- Team Contributions Template: [`docs/CONTRIBUTIONS.md`](file:///docs/CONTRIBUTIONS.md)
+- Final Test Report: [`docs/test-reports/FINAL_TEST_REPORT.md`](file:///docs/test-reports/FINAL_TEST_REPORT.md)
 - Work Division & Ownership: [`docs/WORK_DIVISION.md`](file:///docs/WORK_DIVISION.md)
 - UI Design System & Style Tokens: [`docs/UI_DESIGN_SYSTEM.md`](file:///docs/UI_DESIGN_SYSTEM.md)
 - Master Prompt Rules & Precedence: [`docs/SWIFTDROP_MASTER_PROMPT.md`](file:///docs/SWIFTDROP_MASTER_PROMPT.md)

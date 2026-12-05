@@ -2,6 +2,7 @@ import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { theme } from '../../../../theme/theme';
@@ -22,7 +23,9 @@ function renderView(props) {
   return render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={theme}>
-        <DashboardView {...props} />
+        <MemoryRouter>
+          <DashboardView {...props} />
+        </MemoryRouter>
       </ThemeProvider>
     </QueryClientProvider>,
   );
@@ -90,7 +93,9 @@ describe('TST-040 Member #5 admin dashboard (FR-PAR-013, SRS 7.6)', () => {
     render(
       <QueryClientProvider client={client}>
         <ThemeProvider theme={theme}>
-          <AdminDashboardPage />
+          <MemoryRouter>
+            <AdminDashboardPage />
+          </MemoryRouter>
         </ThemeProvider>
       </QueryClientProvider>,
     );

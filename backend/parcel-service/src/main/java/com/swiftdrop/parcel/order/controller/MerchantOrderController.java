@@ -116,6 +116,19 @@ public class MerchantOrderController {
         return queries.detail(access.requireRead(), id);
     }
 
+    @PostMapping("/{id}/approve")
+    @Operation(summary = "Approve a PENDING_CONFIRMATION order and create its delivery",
+            description = "Phase 5: scope orders:write. Idempotently moves PENDING_CONFIRMATION to CREATED and publishes parcel.created.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Approved or already CREATED", content = @Content(mediaType = "application/json", schema = @Schema(implementation = ParcelDetailDto.class))),
+        @ApiResponse(responseCode = "404", description = "NOT_FOUND: unknown or another merchant's order", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemBody.class))),
+        @ApiResponse(responseCode = "409", description = "INVALID_STATUS_TRANSITION or CONCURRENT_UPDATE", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemBody.class))),
+        @ApiResponse(responseCode = "503", description = "SERVICE_UNAVAILABLE: auth unavailable", content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemBody.class)))
+    })
+    public ParcelDetailDto approve(@PathVariable UUID id) {
+        return orders.approve(access.requireWrite(), id);
+    }
+
     @PostMapping("/{id}/cancel")
     @Operation(summary = "Cancel an order while CREATED",
             description = "FR-PAR-008, BR-07: scope orders:write; optional reason up to 300 characters. The merchant "

@@ -71,9 +71,11 @@ function ParcelDetail({ id }) {
     void queryClient.invalidateQueries({ queryKey: ['customer'] });
   }, [queryClient]);
   const parcel = detail.status === 'success' ? detail.data : null;
-  useCustomerStatusStream(parcel?.trackingNumber ?? null, { onStatus: refresh });
+  const streamMode = useCustomerStatusStream(parcel?.trackingNumber ?? null, { onStatus: refresh });
   const { ProofViewer, ReceiptButton, ParcelTimeline, getTimeline } = ownerIntegrations;
   const timeline = useParcelTimeline(id, parcel && ParcelTimeline ? getTimeline : null, revision);
+  const courierFirstName = parcel?.courierFirstName || timeline.data?.courierFirstName || null;
+  const liveUpdatesUnavailable = !hasCustomerStatusStream || streamMode === 'unavailable';
   const cancel = async () => {
     if (busy.current) return;
     if (reason.length > 300) { setReasonError('Reason must be at most 300 characters.'); return; }
@@ -144,6 +146,7 @@ function ParcelDetail({ id }) {
             <div><dt>Delivery instructions</dt><dd>{parcel.deliveryInstructions || 'Not supplied'}</dd></div>
             <div><dt>Origin zone</dt><dd>{parcel.originZone?.name || 'Unavailable'}</dd></div>
             <div><dt>Destination zone</dt><dd>{parcel.destinationZone?.name || 'Unavailable'}</dd></div>
+            {courierFirstName && <div><dt>Courier</dt><dd>Courier: {courierFirstName}</dd></div>}
           </dl>
         </section>
         <section className="customer-detail-card" aria-label="Delivery fees"><CardTitle Icon={ReceiptText}>Delivery fees</CardTitle>
@@ -153,9 +156,9 @@ function ParcelDetail({ id }) {
         </section>
       </div>
       <section className="customer-detail-card" aria-label="Parcel timeline"><CardTitle Icon={Clock3}>Delivery timeline</CardTitle>
-        {(!hasCustomerStatusStream || timeline.status === 'unavailable') && <div className="customer-detail-timeline-note">
+        {(liveUpdatesUnavailable || timeline.status === 'unavailable') && <div className="customer-detail-timeline-note">
           {timeline.status === 'unavailable' && <p><strong>Parcel timeline is currently unavailable.</strong></p>}
-          {!hasCustomerStatusStream && <p>Live updates are currently unavailable. Use Refresh parcel to check for changes.</p>}
+          {liveUpdatesUnavailable && <p>Live updates unavailable. Use Refresh parcel to check for changes.</p>}
         </div>}
         {timeline.status === 'loading' && <LoadingState message="Loading timeline…" minHeight={112} />}
         {timeline.status === 'updating' && <p role="status">Timeline updating…</p>}

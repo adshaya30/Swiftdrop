@@ -30,7 +30,14 @@ export async function getOrder(id) {
 }
 
 /**
- * Cancels an order while CREATED (BR-07). The reason is optional, at most 300 characters.
+ * Phase 5: Idempotently approves an order waiting in PENDING_CONFIRMATION, moving it to CREATED.
+ */
+export async function approveOrder(id) {
+  return apiRequest('POST', `${ORDERS}/${encodeURIComponent(id)}/approve`);
+}
+
+/**
+ * Cancels an order while CREATED or PENDING_CONFIRMATION (BR-07). The reason is optional, at most 300 characters.
  * Returns { id, trackingNumber, status, statusChangedAt }.
  */
 export async function cancelOrder(id, reason) {
@@ -44,4 +51,4 @@ export async function getDashboardSummary() {
   return apiRequest('GET', '/api/v1/merchant/dashboard/summary');
 }
 
-export default { listOrders, getOrder, cancelOrder, getDashboardSummary };
+export default { listOrders, getOrder, approveOrder, cancelOrder, getDashboardSummary };

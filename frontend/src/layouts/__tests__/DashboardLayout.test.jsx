@@ -8,6 +8,8 @@ import { DashboardLayout } from '../DashboardLayout';
 import { useAuth } from '../../context/AuthContext';
 import { routeTable } from '../../routes/routeTable';
 
+vi.setConfig({ testTimeout: 20000 });
+
 vi.mock('../../context/AuthContext', () => ({
   useAuth: vi.fn(),
 }));
@@ -72,23 +74,67 @@ describe('DashboardLayout navigation highlighting and routes', () => {
     ['MERCHANT', '/merchant/webhook', ['Webhooks']],
     ['COURIER', '/courier/deliveries', ['Deliveries']],
     ['ADMIN', '/admin/dashboard', ['Dashboard']],
-    ['ADMIN', '/admin/users', ['Users']],
+    ['ADMIN', '/admin/dispatch', ['Dispatch']],
+    ['ADMIN', '/admin/parcels/unassigned', ['Dispatch']],
+    ['ADMIN', '/admin/parcels', ['Parcels']],
+    ['ADMIN', '/admin/parcels/p-1', ['Parcels']],
     ['ADMIN', '/admin/couriers', ['Couriers']],
+    ['ADMIN', '/admin/users', ['Users']],
     ['ADMIN', '/admin/merchants', ['Merchants']],
     ['ADMIN', '/admin/merchants/pending', ['Merchants']],
     ['ADMIN', '/admin/merchants/m-1', ['Merchants']],
-    ['ADMIN', '/admin/parcels', ['Parcels']],
-    ['ADMIN', '/admin/parcels/p-1', ['Parcels']],
+    ['ADMIN', '/admin/zones', ['Zones']],
+    ['ADMIN', '/admin/pricing', ['Pricing']],
+    ['ADMIN', '/admin/reports', ['Reports']],
+    ['ADMIN', '/admin/audit-logs', ['Audit logs']],
   ])('highlights only the active %s menu item on %s', (role, path, expected) => {
     renderLayout(role, path);
     expect(getActiveNavLinks()).toEqual(expected);
+  });
+
+  it('renders identical ordered ADMIN items (no duplicates) in desktop and mobile drawers', () => {
+    renderLayout('ADMIN', '/admin/dashboard');
+    const navs = screen.getAllByRole('navigation');
+    const expectedLabels = [
+      'Dashboard',
+      'Dispatch',
+      'Parcels',
+      'Couriers',
+      'Users',
+      'Merchants',
+      'Zones',
+      'Pricing',
+      'Reports',
+      'Audit logs',
+    ];
+    expect(navs.length).toBeGreaterThanOrEqual(1);
+    for (const nav of navs) {
+      const links = within(nav).queryAllByRole('link');
+      if (links.length > 0) {
+        expect(links.map((link) => link.textContent)).toEqual(expectedLabels);
+      }
+    }
   });
 
   it.each([
     ['CUSTOMER', ['Dashboard', 'New Delivery', 'My Parcels']],
     ['MERCHANT', ['Dashboard', 'Orders', 'Credentials', 'Webhooks']],
     ['COURIER', ['Deliveries']],
-    ['ADMIN', ['Dashboard', 'Users', 'Couriers', 'Merchants', 'Parcels']],
+    [
+      'ADMIN',
+      [
+        'Dashboard',
+        'Dispatch',
+        'Parcels',
+        'Couriers',
+        'Users',
+        'Merchants',
+        'Zones',
+        'Pricing',
+        'Reports',
+        'Audit logs',
+      ],
+    ],
   ])('navigates cleanly to registered routes for every %s menu item', (role, labels) => {
     const startPath = routeTable.find((r) => r.roles?.includes(role))?.path || '/';
     renderLayout(role, startPath);

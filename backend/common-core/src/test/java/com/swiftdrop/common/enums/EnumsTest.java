@@ -14,7 +14,8 @@ class EnumsTest {
     @DisplayName("TST-013 SRS 6.2: parcel status labels and terminal states (Table 2.3)")
     void parcelStatus() {
         assertThat(ParcelStatus.values()).extracting(ParcelStatus::label).containsExactly(
-                "Created", "Picked up", "In transit", "Out for delivery", "Delivered", "Delivery failed", "Cancelled");
+                "Pending confirmation", "Created", "Picked up", "In transit", "Out for delivery", "Delivered",
+                "Delivery failed", "Cancelled");
         assertThat(EnumSet.allOf(ParcelStatus.class).stream().filter(ParcelStatus::isTerminal))
                 .containsExactlyInAnyOrder(ParcelStatus.DELIVERED, ParcelStatus.FAILED, ParcelStatus.CANCELLED);
         assertThat(ParcelStatus.OUT_FOR_DELIVERY.isTerminal()).isFalse();

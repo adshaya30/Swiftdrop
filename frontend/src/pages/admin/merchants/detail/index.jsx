@@ -20,6 +20,7 @@ import {
   reinstateMerchant,
   rejectMerchant,
   setDiscount,
+  setOrderApproval,
   suspendMerchant,
 } from '../../../../api/adminMerchants';
 import { MerchantStatusChip } from '../MerchantStatusChip';
@@ -135,6 +136,21 @@ export default function MerchantDetailPage() {
     applyUpdate(updated, `Discount updated to ${Number(updated?.discountPercent ?? percent).toFixed(2)}%.`);
   };
 
+  const orderApprovalAction = useMutation({
+    mutationFn: (nextValue) => setOrderApproval(id, nextValue),
+    onSuccess: (updated) => {
+      applyUpdate(
+        updated,
+        updated?.requiresOrderApproval
+          ? 'Order approval enabled: API orders will start in Pending confirmation until approved by the merchant.'
+          : 'Order approval disabled: API orders will enter dispatch immediately (default).',
+      );
+    },
+    onError: (err) => {
+      setNotice({ severity: 'error', text: err?.detail || 'Could not update order approval mode.' });
+    },
+  });
+
   const backLink = (
     <Link
       component={RouterLink}
@@ -171,7 +187,7 @@ export default function MerchantDetailPage() {
   }
 
   const actions = ACTIONS_BY_STATUS[merchant.status] || [];
-  const busy = simpleAction.isPending;
+  const busy = simpleAction.isPending || orderApprovalAction.isPending;
 
   return (
     <Box>
@@ -214,6 +230,9 @@ export default function MerchantDetailPage() {
           </Detail>
           <Detail label="Reason">{orDash(merchant.statusReason)}</Detail>
           <Detail label="Discount">{`${Number(merchant.discountPercent ?? 0).toFixed(2)}%`}</Detail>
+          <Detail label="Order approval mode">
+            {merchant.requiresOrderApproval ? 'Requires merchant approval (Pending confirmation)' : 'Auto-create delivery (default)'}
+          </Detail>
           <Detail label="Registered">{formatDateTime(merchant.createdAt)}</Detail>
           <Detail label="Last decision">{merchant.decidedAt ? formatDateTime(merchant.decidedAt) : '—'}</Detail>
           <Detail label="Decided by (admin ID)">{orDash(merchant.decidedBy)}</Detail>
@@ -252,6 +271,14 @@ export default function MerchantDetailPage() {
           )}
           <Button variant="outlined" disabled={busy} onClick={() => setDialog('discount')} sx={{ minHeight: tokens.controlHeight.standard, fontWeight: 600 }}>
             Edit discount
+          </Button>
+          <Button
+            variant="outlined"
+            disabled={busy}
+            onClick={() => orderApprovalAction.mutate(!merchant.requiresOrderApproval)}
+            sx={{ minHeight: tokens.controlHeight.standard, fontWeight: 600 }}
+          >
+            {merchant.requiresOrderApproval ? 'Disable order approval' : 'Enable order approval'}
           </Button>
         </Box>
       </Card>

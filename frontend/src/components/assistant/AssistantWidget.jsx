@@ -99,8 +99,8 @@ export function AssistantWidget() {
 
   return (
     <>
-      {/* Keeps the last content of every page scrollable above the floating button. */}
-      <Box aria-hidden="true" data-testid="assistant-spacer" sx={{ height: BUTTON_SIZE + EDGE_GAP * 2 }} />
+      {/* Keeps the last content of every page scrollable above the floating button across mobile/tablet/desktop. */}
+      <Box aria-hidden="true" data-testid="assistant-spacer" sx={{ height: BUTTON_SIZE + EDGE_GAP * 3 }} />
 
       {open && (
         <Paper

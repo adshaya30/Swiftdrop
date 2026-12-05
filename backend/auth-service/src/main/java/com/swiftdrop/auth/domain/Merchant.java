@@ -43,6 +43,9 @@ public class Merchant {
     @Column(name = "discount_percent", nullable = false, precision = 4, scale = 2)
     private BigDecimal discountPercent = BigDecimal.ZERO;
 
+    @Column(name = "requires_order_approval", nullable = false)
+    private boolean requiresOrderApproval = false;
+
     @Column(name = "decided_at")
     private Instant decidedAt;
 
@@ -109,6 +112,9 @@ public class Merchant {
 
     public BigDecimal getDiscountPercent() { return discountPercent; }
     public void setDiscountPercent(BigDecimal discountPercent) { this.discountPercent = discountPercent; }
+
+    public boolean isRequiresOrderApproval() { return requiresOrderApproval; }
+    public void setRequiresOrderApproval(boolean requiresOrderApproval) { this.requiresOrderApproval = requiresOrderApproval; }
 
     public Instant getDecidedAt() { return decidedAt; }
     public void setDecidedAt(Instant decidedAt) { this.decidedAt = decidedAt; }

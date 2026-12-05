@@ -43,4 +43,12 @@ class NotificationTemplatesTest {
         assertThat(templates.render("merchant_reinstated", "EMAIL", Map.of()).body()).contains("reinstated");
         assertThat(templates.render("merchant_approved", "EMAIL", Map.of()).body()).contains("approved");
     }
+
+    @Test
+    void trailingSlashInPublicBaseUrlDoesNotProduceDoubleSlashLinks() {
+        var withSlash = new NotificationTemplates("https://swiftdrop-demo.indiasouthcentral.cloudapp.azure.com/");
+        var email = withSlash.render("parcel_created_sender", "EMAIL",
+                Map.of("trackingNumber", "SD1234567890", "fullName", "Kamal"));
+        assertThat(email.body()).contains("https://swiftdrop-demo.indiasouthcentral.cloudapp.azure.com/track/SD1234567890");
+    }
 }

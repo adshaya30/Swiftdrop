@@ -11,7 +11,8 @@ import java.util.UUID;
 public record ParcelDetailDto(UUID id, String trackingNumber, ParcelStatus status, OwnerType ownerType,
         String merchantReference, Pickup pickup, Dropoff dropoff, ParcelData parcel,
         String deliveryInstructions, Zone originZone, Zone destinationZone,
-        CreatedParcel.Fee fee, Instant createdAt, Instant updatedAt) {
+        CreatedParcel.Fee fee, Instant createdAt, Instant updatedAt,
+        String courierFirstName) {
     public record Pickup(String contactName, String contactPhone, String addressLine1, String addressLine2,
                          String city, String districtCode, String districtName, String postalCode) { }
     public record Dropoff(String contactName, String contactPhone, String addressLine1, String addressLine2,
