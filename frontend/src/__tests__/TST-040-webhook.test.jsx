@@ -79,8 +79,11 @@ describe('TST-040 Webhook Frontend Slice (Member #10)', { timeout: 15000 }, () =
       succeeded24h: 24,
     });
     webhookApi.listDeliveries.mockResolvedValue({
-      content: mockDeliveries,
-      totalElements: 2,
+      items: mockDeliveries,
+      page: 0,
+      size: 20,
+      totalItems: 2,
+      totalPages: 1,
     });
   });
 

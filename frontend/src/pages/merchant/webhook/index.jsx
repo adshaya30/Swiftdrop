@@ -216,7 +216,10 @@ export default function MerchantWebhookPage() {
         params.status = statusFilter;
       }
       const res = await listDeliveries(params);
-      if (res && res.content) {
+      if (Array.isArray(res?.items)) {
+        setDeliveries(res.items);
+        setTotalDeliveries(res.totalItems ?? res.items.length);
+      } else if (res && res.content) {
         setDeliveries(res.content);
         setTotalDeliveries(res.totalElements ?? res.content.length);
       } else if (Array.isArray(res)) {
