@@ -24,6 +24,7 @@ public final class EventTopology {
     public static final String TRACKING_QUEUE = "tracking.events";
     public static final String DELIVERY_QUEUE = "delivery.events";
     public static final String NOTIFICATION_QUEUE = "notification.events";
+    public static final String PARCEL_QUEUE = "parcel.events";
 
     /** Dead-letter messages expire after 3 days (SRS 3.5, 6.5). */
     public static final long DLQ_MESSAGE_TTL_MS = 3L * 24 * 60 * 60 * 1000;
@@ -35,7 +36,8 @@ public final class EventTopology {
             DELIVERY_QUEUE, List.of(EventTypes.PARCEL_CREATED, EventTypes.PARCEL_STATUS_CHANGED,
                     EventTypes.COURIER_CHANGED),
             NOTIFICATION_QUEUE, List.of(EventTypes.PARCEL_CREATED, EventTypes.PARCEL_STATUS_CHANGED,
-                    EventTypes.MERCHANT_STATUS_CHANGED));
+                    EventTypes.MERCHANT_STATUS_CHANGED),
+            PARCEL_QUEUE, List.of(EventTypes.DELIVERY_ASSIGNED, EventTypes.DELIVERY_UNASSIGNED));
 
     private EventTopology() {
     }
@@ -50,7 +52,7 @@ public final class EventTopology {
         TopicExchange events = new TopicExchange(EXCHANGE, true, false);
         DirectExchange dlx = new DirectExchange(DEAD_LETTER_EXCHANGE, true, false);
         List<Declarable> all = new ArrayList<>(List.of(events, dlx));
-        for (String name : List.of(TRACKING_QUEUE, DELIVERY_QUEUE, NOTIFICATION_QUEUE)) {
+        for (String name : List.of(TRACKING_QUEUE, DELIVERY_QUEUE, NOTIFICATION_QUEUE, PARCEL_QUEUE)) {
             Queue queue = QueueBuilder.durable(name)
                     .deadLetterExchange(DEAD_LETTER_EXCHANGE)
                     .deadLetterRoutingKey(dlqName(name))

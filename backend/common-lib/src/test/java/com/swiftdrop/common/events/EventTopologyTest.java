@@ -32,10 +32,10 @@ class EventTopologyTest {
     }
 
     @Test
-    @DisplayName("SRS 3.5: the three queues are durable and dead-letter to swiftdrop.dlx with key <queue>.dlq")
+    @DisplayName("SRS 3.5: the four queues are durable and dead-letter to swiftdrop.dlx with key <queue>.dlq")
     void queues() {
         Map<String, Queue> queues = queuesByName();
-        for (String name : List.of("tracking.events", "delivery.events", "notification.events")) {
+        for (String name : List.of("tracking.events", "delivery.events", "notification.events", "parcel.events")) {
             Queue q = queues.get(name);
             assertThat(q.isDurable()).isTrue();
             assertThat(q.isAutoDelete()).isFalse();
@@ -47,12 +47,14 @@ class EventTopologyTest {
     }
 
     @Test
-    @DisplayName("SRS 3.5, 6.5: the three DLQs are durable, bound to swiftdrop.dlx, and expire messages after 3 days")
+    @DisplayName("SRS 3.5, 6.5: the four DLQs are durable, bound to swiftdrop.dlx, and expire messages after 3 days")
     void deadLetterQueues() {
         Map<String, Queue> queues = queuesByName();
         assertThat(queues).containsOnlyKeys("tracking.events", "delivery.events", "notification.events",
-                "tracking.events.dlq", "delivery.events.dlq", "notification.events.dlq");
-        for (String name : List.of("tracking.events.dlq", "delivery.events.dlq", "notification.events.dlq")) {
+                "parcel.events", "tracking.events.dlq", "delivery.events.dlq", "notification.events.dlq",
+                "parcel.events.dlq");
+        for (String name : List.of("tracking.events.dlq", "delivery.events.dlq", "notification.events.dlq",
+                "parcel.events.dlq")) {
             assertThat(queues.get(name).isDurable()).isTrue();
             assertThat(queues.get(name).getArguments()).containsEntry("x-message-ttl", 259_200_000);
             assertThat(bindingKeys("swiftdrop.dlx", name)).containsExactly(name);
@@ -69,6 +71,8 @@ class EventTopologyTest {
                 "parcel.created", "parcel.status.changed", "courier.changed");
         assertThat(bindingKeys("swiftdrop.events", "notification.events")).containsExactlyInAnyOrder(
                 "parcel.created", "parcel.status.changed", "merchant.status.changed");
+        assertThat(bindingKeys("swiftdrop.events", "parcel.events")).containsExactlyInAnyOrder(
+                "delivery.assigned", "delivery.unassigned");
     }
 
     private Map<String, Queue> queuesByName() {

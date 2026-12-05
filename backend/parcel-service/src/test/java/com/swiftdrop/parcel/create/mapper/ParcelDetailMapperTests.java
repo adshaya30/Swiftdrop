@@ -37,6 +37,7 @@ class ParcelDetailMapperTests {
         ReflectionTestUtils.setField(entity, "updatedAt", created.plusSeconds(60));
         entity.setStatus(ParcelStatus.PICKED_UP);
         entity.setStatusSequence(2);
+        entity.setCourierFirstName("Kamal");
 
         var customer = mapper.toDetail(entity);
         var admin = mapper.toAdminDetail(entity);
@@ -44,6 +45,7 @@ class ParcelDetailMapperTests {
         assertThat(customer.id()).isEqualTo(id);
         assertThat(customer.ownerType()).isEqualTo(ownerType);
         assertThat(customer.status()).isEqualTo(ParcelStatus.PICKED_UP);
+        assertThat(customer.courierFirstName()).isEqualTo("Kamal");
         assertThat(customer.createdAt()).isEqualTo(created);
         assertThat(customer.updatedAt()).isEqualTo(created.plusSeconds(60));
         assertThat(customer.pickup().contactPhone()).isEqualTo("+94770000001");
@@ -71,7 +73,7 @@ class ParcelDetailMapperTests {
         Set<String> customerFields = fields(customerJson);
         assertThat(customerFields).containsExactlyInAnyOrder("id", "trackingNumber", "status", "ownerType",
                 "merchantReference", "pickup", "dropoff", "parcel", "deliveryInstructions",
-                "originZone", "destinationZone", "fee", "createdAt", "updatedAt");
+                "originZone", "destinationZone", "fee", "createdAt", "updatedAt", "courierFirstName");
         Set<String> adminFields = new HashSet<>(customerFields);
         adminFields.addAll(Set.of("customerId", "merchantId"));
         assertThat(fields(adminJson)).isEqualTo(adminFields);

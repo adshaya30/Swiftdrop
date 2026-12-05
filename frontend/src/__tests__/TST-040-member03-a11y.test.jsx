@@ -174,7 +174,7 @@ describe('TST-040 Member 3: keyboard use, labels and focus (WCAG 2.1 AA basics, 
     );
     const table = await screen.findByRole('table', { name: 'Merchants' });
     expect(within(table).getAllByRole('columnheader').map((h) => h.textContent))
-      .toEqual(['Business', 'City', 'Status', 'Discount', 'Registered']);
+      .toEqual(['Business', 'City', 'Status', 'Discount', 'Registered', 'Action']);
     expect(screen.getByRole('search', { name: 'Merchant filters' })).toBeInTheDocument();
     expect(screen.getByLabelText('Search by business name')).toHaveAccessibleName();
     expect(screen.getByRole('combobox', { name: 'Status' })).toBeInTheDocument();

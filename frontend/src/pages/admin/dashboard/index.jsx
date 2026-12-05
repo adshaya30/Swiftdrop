@@ -1,6 +1,8 @@
 import React from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import Card from '@mui/material/Card';
 import CardContent from '@mui/material/CardContent';
 import Typography from '@mui/material/Typography';
@@ -79,7 +81,20 @@ function OwnerCard({ Component, title, placeholder }) {
 export function DashboardView({ DispatchCard, PendingMerchantsCard }) {
   return (
     <Box>
-      <PageHeader title="Dashboard" subtitle="Today at a glance." />
+      <PageHeader
+        title="Dashboard"
+        subtitle="Today at a glance."
+        action={(
+          <Button
+            component={RouterLink}
+            to="/admin/dispatch"
+            variant="contained"
+            sx={{ backgroundColor: tokens.palette.primary, fontWeight: 600 }}
+          >
+            Go to Dispatch
+          </Button>
+        )}
+      />
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>
         <SectionBoundary title="Parcels today">
           <ParcelsTodayCard />

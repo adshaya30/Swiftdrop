@@ -104,6 +104,9 @@ public class Parcel {
     @Column(name = "terminal_at")
     private Instant terminalAt;
 
+    @Column(name = "courier_first_name", length = 80)
+    private String courierFirstName;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -163,6 +166,8 @@ public class Parcel {
     public String getCurrency() { return currency; }
     public Instant getTerminalAt() { return terminalAt; }
     public void setTerminalAt(Instant terminalAt) { this.terminalAt = terminalAt; }
+    public String getCourierFirstName() { return courierFirstName; }
+    public void setCourierFirstName(String courierFirstName) { this.courierFirstName = courierFirstName; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public Long getVersion() { return version; }

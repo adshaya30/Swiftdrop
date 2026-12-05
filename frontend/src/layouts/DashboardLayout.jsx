@@ -23,6 +23,13 @@ import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import LockResetOutlinedIcon from '@mui/icons-material/LockResetOutlined';
 import WebhookOutlinedIcon from '@mui/icons-material/WebhookOutlined';
+import SendOutlinedIcon from '@mui/icons-material/SendOutlined';
+import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
+import TwoWheelerOutlinedIcon from '@mui/icons-material/TwoWheelerOutlined';
+import MapOutlinedIcon from '@mui/icons-material/MapOutlined';
+import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined';
+import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
+import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined';
 import { tokens } from '../theme/theme';
 import { useAuth } from '../context/AuthContext';
 import logoImg from '../assets/logo-white.png';
@@ -60,9 +67,30 @@ export function DashboardLayout() {
     if (role === 'ADMIN') {
       return [
         { label: 'Dashboard', path: '/admin/dashboard', icon: DashboardOutlinedIcon },
+        {
+          label: 'Dispatch',
+          path: '/admin/dispatch',
+          icon: SendOutlinedIcon,
+          isActive: (pathname) =>
+            pathname === '/admin/dispatch' ||
+            pathname.startsWith('/admin/dispatch/') ||
+            pathname === '/admin/parcels/unassigned',
+        },
+        {
+          label: 'Parcels',
+          path: '/admin/parcels',
+          icon: Inventory2OutlinedIcon,
+          isActive: (pathname) =>
+            pathname === '/admin/parcels' ||
+            (pathname.startsWith('/admin/parcels/') && pathname !== '/admin/parcels/unassigned'),
+        },
+        { label: 'Couriers', path: '/admin/couriers', icon: TwoWheelerOutlinedIcon },
         { label: 'Users', path: '/admin/users', icon: PeopleOutlinedIcon },
         { label: 'Merchants', path: '/admin/merchants', icon: StoreOutlinedIcon },
-        { label: 'Parcels', path: '/admin/parcels', icon: LocalShippingOutlinedIcon },
+        { label: 'Zones', path: '/admin/zones', icon: MapOutlinedIcon },
+        { label: 'Pricing', path: '/admin/pricing', icon: RequestQuoteOutlinedIcon },
+        { label: 'Reports', path: '/admin/reports', icon: AssessmentOutlinedIcon },
+        { label: 'Audit logs', path: '/admin/audit-logs', icon: HistoryOutlinedIcon },
       ];
     } else if (role === 'MERCHANT') {
       return [
@@ -78,13 +106,39 @@ export function DashboardLayout() {
     }
     // CUSTOMER default
     return [
-      { label: 'Dashboard', path: '/customer/dashboard', icon: DashboardOutlinedIcon },
-      { label: 'New Delivery', path: '/deliveries/new', icon: LocalShippingOutlinedIcon },
-      { label: 'My Parcels', path: '/deliveries', icon: LocalShippingOutlinedIcon },
+      {
+        label: 'Dashboard',
+        path: '/customer/dashboard',
+        icon: DashboardOutlinedIcon,
+        isActive: (pathname) => pathname === '/customer/dashboard',
+      },
+      {
+        label: 'New Delivery',
+        path: '/deliveries/new',
+        icon: LocalShippingOutlinedIcon,
+        isActive: (pathname) => pathname === '/deliveries/new' || pathname === '/customer/parcels/new',
+      },
+      {
+        label: 'My Parcels',
+        path: '/deliveries',
+        icon: LocalShippingOutlinedIcon,
+        isActive: (pathname) =>
+          pathname === '/deliveries' ||
+          pathname === '/customer/parcels' ||
+          (pathname.startsWith('/deliveries/') && pathname !== '/deliveries/new') ||
+          (pathname.startsWith('/customer/parcels/') && pathname !== '/customer/parcels/new'),
+      },
     ];
   };
 
   const navItems = getNavItems();
+
+  const isNavItemActive = (item, pathname) => {
+    if (typeof item.isActive === 'function') {
+      return item.isActive(pathname);
+    }
+    return pathname === item.path || pathname.startsWith(`${item.path}/`);
+  };
 
   const drawerContent = (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', backgroundColor: tokens.palette.navy, color: '#FFFFFF' }}>
@@ -96,21 +150,28 @@ export function DashboardLayout() {
       {/* Navigation list */}
       <List sx={{ px: 2, py: 3, flexGrow: 1 }}>
         {navItems.map((item) => {
-          const isActive = location.pathname === item.path ||
-            location.pathname.startsWith(item.path + '/') ||
-            (item.path === '/deliveries/new' && location.pathname === '/customer/parcels/new') ||
-            (item.path === '/deliveries' && (location.pathname === '/customer/parcels' || location.pathname.startsWith('/customer/parcels/')));
+          const isActive = isNavItemActive(item, location.pathname);
           const Icon = item.icon;
           return (
             <ListItem key={item.path} disablePadding sx={{ mb: 0.5 }}>
               <ListItemButton
                 component={Link}
                 to={item.path}
+                selected={isActive}
+                aria-current={isActive ? 'page' : undefined}
                 onClick={() => setMobileOpen(false)}
                 sx={{
                   height: tokens.controlHeight.standard,
                   borderRadius: tokens.radius.control,
                   backgroundColor: isActive ? tokens.palette.primary : 'transparent',
+                  '&.Mui-selected': {
+                    backgroundColor: tokens.palette.primary,
+                    color: '#FFFFFF',
+                  },
+                  '&.Mui-selected:hover': {
+                    backgroundColor: tokens.palette.primaryHover,
+                    color: '#FFFFFF',
+                  },
                   color: isActive ? '#FFFFFF' : '#94A3B8',
                   '&:hover': {
                     backgroundColor: isActive ? tokens.palette.primaryHover : 'rgba(255, 255, 255, 0.06)',
@@ -258,6 +319,7 @@ export function DashboardLayout() {
         sx={{
           flexGrow: 1,
           p: { xs: 2.5, md: 4 },
+          pb: { xs: 12, md: 10 },
           width: { md: `calc(100% - ${SIDEBAR_WIDTH}px)` },
           mt: '64px',
           minHeight: 'calc(100vh - 64px)',

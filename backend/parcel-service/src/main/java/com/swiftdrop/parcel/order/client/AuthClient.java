@@ -48,7 +48,12 @@ public class AuthClient {
 
     /** SRS 7.4 body. contactEmail is personal data: never log it. */
     public record Merchant(UUID id, UUID userId, String businessName, MerchantStatus status, UserStatus userStatus,
-                           BigDecimal discountPercent, String contactEmail) {
+                           BigDecimal discountPercent, String contactEmail, boolean requiresOrderApproval) {
+
+        public Merchant(UUID id, UUID userId, String businessName, MerchantStatus status, UserStatus userStatus,
+                        BigDecimal discountPercent, String contactEmail) {
+            this(id, userId, businessName, status, userStatus, discountPercent, contactEmail, false);
+        }
 
         @Override
         public String toString() {

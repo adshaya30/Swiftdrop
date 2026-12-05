@@ -249,7 +249,7 @@ class ProfileServiceTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "short#1A",            // Less than 10 characters
+            "shor#1A",            // Less than 8 characters
             "lowercaseandnumbers123#", // Missing uppercase
             "UPPERCASEANDNUMBERS123#", // Missing lowercase
             "NoSpecialCharacter1234",  // Missing special char

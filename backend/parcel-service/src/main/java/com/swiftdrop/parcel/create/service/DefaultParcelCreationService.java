@@ -1,8 +1,11 @@
 package com.swiftdrop.parcel.create.service;
 
+import com.swiftdrop.common.enums.ActorRole;
 import com.swiftdrop.common.enums.OwnerType;
+import com.swiftdrop.common.enums.ParcelStatus;
 import com.swiftdrop.common.error.DomainException;
 import com.swiftdrop.common.error.ErrorCode;
+import com.swiftdrop.common.events.AuditEvents;
 import com.swiftdrop.common.events.EventTypes;
 import com.swiftdrop.common.events.OutboxService;
 import com.swiftdrop.common.events.data.ParcelCreatedData;
@@ -12,6 +15,7 @@ import com.swiftdrop.parcel.create.mapper.ParcelDetailMapper;
 import com.swiftdrop.parcel.domain.*;
 import java.sql.SQLException;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -26,17 +30,26 @@ public class DefaultParcelCreationService implements ParcelCreationService {
     private final TrackingNumberGenerator tracking;
     private final ParcelRepository parcels;
     private final OutboxService outbox;
+    private final AuditEvents auditEvents;
     private final ParcelDetailMapper mapper;
     private final TransactionTemplate transaction;
 
     public DefaultParcelCreationService(IdempotencyService idempotency, PricingClient pricing,
             TrackingNumberGenerator tracking, ParcelRepository parcels, OutboxService outbox,
             ParcelDetailMapper mapper, PlatformTransactionManager manager) {
+        this(idempotency, pricing, tracking, parcels, outbox, null, mapper, manager);
+    }
+
+    @Autowired
+    public DefaultParcelCreationService(IdempotencyService idempotency, PricingClient pricing,
+            TrackingNumberGenerator tracking, ParcelRepository parcels, OutboxService outbox,
+            AuditEvents auditEvents, ParcelDetailMapper mapper, PlatformTransactionManager manager) {
         this.idempotency = idempotency;
         this.pricing = pricing;
         this.tracking = tracking;
         this.parcels = parcels;
         this.outbox = outbox;
+        this.auditEvents = auditEvents;
         this.mapper = mapper;
         transaction = new TransactionTemplate(manager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -78,7 +91,9 @@ public class DefaultParcelCreationService implements ParcelCreationService {
         var input = request.input();
         var pickup = input.pickup();
         var dropoff = input.dropoff();
-        var p = parcels.saveAndFlush(new Parcel(tracking.generate(),
+        ParcelStatus initialStatus = request.initialStatusResolver() != null
+                ? request.initialStatusResolver().get() : ParcelStatus.CREATED;
+        var entity = new Parcel(tracking.generate(),
                 request.ownerType() == OwnerType.CUSTOMER ? request.ownerId() : null,
                 request.ownerType() == OwnerType.MERCHANT ? request.ownerId() : null,
                 request.merchantReference(),
@@ -91,16 +106,25 @@ public class DefaultParcelCreationService implements ParcelCreationService {
                 input.parcel().weightKg(), input.parcel().size(), input.parcel().description(),
                 input.deliveryInstructions(), new ZoneSnapshot(fee.originZone().code(), fee.originZone().name()),
                 new ZoneSnapshot(fee.destinationZone().code(), fee.destinationZone().name()),
-                fee.baseFee(), fee.weightFee(), fee.sizeSurcharge(), fee.discountAmount(), fee.total(), fee.currency()));
+                fee.baseFee(), fee.weightFee(), fee.sizeSurcharge(), fee.discountAmount(), fee.total(), fee.currency());
+        entity.setStatus(initialStatus);
+        var p = parcels.saveAndFlush(entity);
         var result = new CreationResult(201, request.responseBuilder().apply(mapper.toCreated(p)), false, p.getId());
         idempotency.storeSuccess(request.ownerType(), request.ownerId(), request.idempotencyKey(),
                 request.requestHash(), result);
-        // BR-28: construct only the shared, contact-free event record.
-        outbox.add(EventTypes.PARCEL_CREATED, new ParcelCreatedData(p.getId(), p.getTrackingNumber(),
-                p.getStatus(), request.ownerType(), p.getCustomerId(), p.getMerchantId(), p.getMerchantReference(),
-                p.getPickup().getDistrictCode(), p.getPickup().getDistrictName(), p.getOriginZone().getName(),
-                p.getDropoff().getDistrictCode(), p.getDropoff().getDistrictName(), p.getDestinationZone().getName(),
-                pickup.city(), dropoff.city(), p.getCreatedAt()));
+        if (initialStatus == ParcelStatus.PENDING_CONFIRMATION) {
+            if (auditEvents != null) {
+                auditEvents.record(request.ownerId(), ActorRole.MERCHANT, "MERCHANT_ORDER_CREATED_PENDING",
+                        "PARCEL", p.getId().toString(), Map.of("status", initialStatus.name()));
+            }
+        } else {
+            // BR-28: construct only the shared, contact-free event record.
+            outbox.add(EventTypes.PARCEL_CREATED, new ParcelCreatedData(p.getId(), p.getTrackingNumber(),
+                    p.getStatus(), request.ownerType(), p.getCustomerId(), p.getMerchantId(), p.getMerchantReference(),
+                    p.getPickup().getDistrictCode(), p.getPickup().getDistrictName(), p.getOriginZone().getName(),
+                    p.getDropoff().getDistrictCode(), p.getDropoff().getDistrictName(), p.getDestinationZone().getName(),
+                    pickup.city(), dropoff.city(), p.getCreatedAt()));
+        }
         return result;
     }
 

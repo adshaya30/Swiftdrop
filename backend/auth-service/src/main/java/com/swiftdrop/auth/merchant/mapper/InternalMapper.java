@@ -19,5 +19,6 @@ public interface InternalMapper {
     @Mapping(target = "userStatus", source = "user.status")
     @Mapping(target = "discountPercent", source = "merchant.discountPercent")
     @Mapping(target = "contactEmail", source = "user.email")
+    @Mapping(target = "requiresOrderApproval", source = "merchant.requiresOrderApproval")
     InternalMerchantView toMerchantView(Merchant merchant, User user);
 }

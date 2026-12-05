@@ -61,7 +61,7 @@ describe('TST-040 Member #7 dispatch dashboard card', () => {
     expect(card).toHaveTextContent('3');
     expect(within(card).getByRole('link', { name: 'Open dispatch queue' })).toHaveAttribute(
       'href',
-      '/admin/parcels/unassigned',
+      '/admin/dispatch',
     );
   });
 
@@ -82,6 +82,7 @@ describe('TST-040 Member #7 dispatch dashboard card', () => {
   it('keeps the other dashboard cards available when dispatch totals fail', async () => {
     deliveryApi.getDispatchDashboard.mockRejectedValueOnce({ detail: 'Dispatch totals unavailable' });
     renderDashboard();
+    expect(screen.getByRole('link', { name: 'Go to Dispatch' })).toHaveAttribute('href', '/admin/dispatch');
     expect(await screen.findByText('Dispatch totals unavailable')).toBeInTheDocument();
     expect(screen.getByText('Delivered today')).toBeInTheDocument();
     expect(screen.getByText('12')).toBeInTheDocument();

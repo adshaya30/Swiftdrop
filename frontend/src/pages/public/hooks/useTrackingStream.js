@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getPublicTracking,
@@ -18,10 +18,15 @@ const SSE_RETRY_MS = 120000;
  * and falls back to polling after three consecutive stream failures.
  * The EventSource is closed on unmount, when the tracking number changes,
  * and immediately after a terminal status.
+ *
+ * `onStatus` (optional) is called whenever a stream or poll result changes the
+ * parcel's status or update time, so owner pages can re-read their own data.
  */
-export function useTrackingStream(trackingNumber) {
+export function useTrackingStream(trackingNumber, { onStatus } = {}) {
   const queryClient = useQueryClient();
   const [connectionMode, setConnectionMode] = useState('live');
+  const onStatusRef = useRef(onStatus);
+  onStatusRef.current = onStatus;
 
   const query = useQuery({
     queryKey: publicTrackingQueryKey(trackingNumber || ''),
@@ -60,8 +65,16 @@ export function useTrackingStream(trackingNumber) {
       }
     };
 
+    const viewKey = (view) => (view ? `${view.status}|${view.updatedAt ?? ''}` : null);
+    let lastKey = viewKey(initial);
+
     const publish = (view) => {
       queryClient.setQueryData(publicTrackingQueryKey(trackingNumber), view);
+      const key = viewKey(view);
+      if (key !== lastKey) {
+        lastKey = key;
+        onStatusRef.current?.(view);
+      }
       if (isTerminalStatus(view.status)) {
         handles.stopped = true;
         handles.ignoreErrors = true;

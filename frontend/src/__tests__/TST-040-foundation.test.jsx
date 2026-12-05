@@ -225,8 +225,8 @@ describe('TST-040 Auth Forms Rendering & Validation', () => {
     expect(screen.getByLabelText(/Full Name/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Email Address/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Phone Number/i)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/At least 10 characters/i)).toBeInTheDocument();
-    expect(screen.getByText(/10-64 chars/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/At least 8 characters/i)).toBeInTheDocument();
+    expect(screen.getByText(/8-64 chars/)).toBeInTheDocument();
     expect(screen.getByText(/Uppercase/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create Account' })).toBeInTheDocument();
   });

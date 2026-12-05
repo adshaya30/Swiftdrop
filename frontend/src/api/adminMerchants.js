@@ -47,6 +47,13 @@ export async function setDiscount(id, discountPercent) {
   });
 }
 
+/** PATCH .../order-approval: toggle opt-in PENDING_CONFIRMATION order approval mode. */
+export async function setOrderApproval(id, requiresOrderApproval) {
+  return apiRequest('PATCH', `/api/v1/admin/merchants/${encodeURIComponent(id)}/order-approval`, {
+    body: { requiresOrderApproval },
+  });
+}
+
 /** GET /admin/dashboard/merchants (FR-AUTH-024). Resolves with the number of merchants waiting for approval. */
 export async function pendingCount() {
   const result = await apiRequest('GET', '/api/v1/admin/dashboard/merchants');

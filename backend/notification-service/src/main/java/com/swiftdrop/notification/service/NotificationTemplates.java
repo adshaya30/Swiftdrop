@@ -18,7 +18,7 @@ public class NotificationTemplates {
 
     public NotificationTemplates(
             @Value("${notification.public-base-url:http://localhost:8080}") String publicBaseUrl) {
-        this.publicBaseUrl = publicBaseUrl;
+        this.publicBaseUrl = publicBaseUrl != null ? publicBaseUrl.replaceAll("/+$", "") : "";
     }
 
     public record RenderedNotification(String subject, String body) {}

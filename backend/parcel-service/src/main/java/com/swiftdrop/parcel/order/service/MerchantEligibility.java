@@ -23,8 +23,8 @@ public class MerchantEligibility {
         this.auth = auth;
     }
 
-    /** @return the merchant's discount percent (BR-13), used for pricing */
-    public BigDecimal requireActive(UUID merchantId) {
+    /** @return active merchant details (discount percent + order-approval mode) */
+    public ActiveMerchant requireActiveMerchant(UUID merchantId) {
         AuthClient.Merchant merchant;
         try {
             merchant = auth.merchant(merchantId);
@@ -37,7 +37,16 @@ public class MerchantEligibility {
         if (merchant.status() != MerchantStatus.APPROVED || merchant.userStatus() != UserStatus.ACTIVE) {
             throw notActive();
         }
-        return merchant.discountPercent() == null ? BigDecimal.ZERO : merchant.discountPercent();
+        BigDecimal discount = merchant.discountPercent() == null ? BigDecimal.ZERO : merchant.discountPercent();
+        return new ActiveMerchant(discount, merchant.requiresOrderApproval());
+    }
+
+    /** @return the merchant's discount percent (BR-13), used for pricing */
+    public BigDecimal requireActive(UUID merchantId) {
+        return requireActiveMerchant(merchantId).discountPercent();
+    }
+
+    public record ActiveMerchant(BigDecimal discountPercent, boolean requiresOrderApproval) {
     }
 
     private static DomainException notActive() {

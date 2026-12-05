@@ -220,4 +220,69 @@ describe('TST-040 create parcel wizard', { timeout: 15000 }, () => {
     await user.keyboard('Keyboard Name');
     expect(screen.getByDisplayValue('Keyboard Name')).toHaveFocus();
   });
+
+  it('shows red asterisks with accessible labels on mandatory fields and (optional) on optional ones, plus clear validation errors', async () => {
+    render(<NewParcelPage />);
+    await screen.findByRole('heading', { name: 'Details' });
+    expect(screen.getByText((_, node) => node?.tagName === 'P' && node.textContent === '* required')).toBeInTheDocument();
+
+    const pickup = within(screen.getByRole('group', { name: 'Pickup' }));
+    const pickupContact = pickup.getByRole('textbox', { name: /Contact name/ });
+    const pickupContactLabel = document.getElementById(`${pickupContact.id}-label`);
+    expect(pickupContactLabel).toHaveTextContent('Contact name * (required)');
+    expect(pickupContactLabel.querySelector('.customer-wizard-required')).toBeInTheDocument();
+    expect(pickup.getByLabelText(/Address line 2 \(optional\)/)).toBeInTheDocument();
+    expect(pickup.getByLabelText(/Postal code \(optional\)/)).toBeInTheDocument();
+
+    const dropoff = within(screen.getByRole('group', { name: 'Drop-off' }));
+    expect(dropoff.getByLabelText(/Email \(optional\)/)).toBeInTheDocument();
+
+    const parcelGroup = within(screen.getByRole('group', { name: 'Parcel' }));
+    expect(parcelGroup.getByLabelText(/Description \(optional\)/)).toBeInTheDocument();
+    expect(parcelGroup.getByLabelText(/Delivery instructions \(optional\)/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Get quote' }));
+    expect(await screen.findAllByText('Contact name is required')).toHaveLength(2);
+    expect(screen.getAllByText('Phone number is required')).toHaveLength(2);
+    expect(screen.getAllByText('Address line 1 is required')).toHaveLength(2);
+    expect(screen.getAllByText('City is required')).toHaveLength(2);
+    expect(screen.getByText('Weight is required')).toBeInTheDocument();
+  });
+
+  it('works on plain HTTP when crypto.randomUUID is unavailable and preserves selects across back/forward steps', async () => {
+    const originalCrypto = globalThis.crypto;
+    vi.stubGlobal('crypto', {
+      getRandomValues: (arr) => originalCrypto.getRandomValues(arr),
+    });
+    try {
+      await reachQuote();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Review delivery' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Edit details' }));
+      await screen.findByRole('heading', { name: 'Details' });
+
+      const pickup = within(screen.getByRole('group', { name: 'Pickup' }));
+      expect(pickup.getByRole('combobox', { name: /District/ })).toHaveTextContent('Colombo');
+      expect(within(screen.getByRole('group', { name: 'Parcel' })).getByRole('combobox', { name: /Parcel size/ })).toHaveTextContent('SMALL');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Get quote' }));
+      await screen.findByRole('heading', { name: 'Quote' });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Review delivery' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Review delivery' }));
+      await screen.findByRole('heading', { name: 'Confirm' });
+      expect(screen.queryByText(/Secure confirmation could not be prepared/)).toBeNull();
+
+      // Back to quote and re-review produces a new idempotency key
+      fireEvent.click(screen.getByRole('button', { name: 'Back to quote' }));
+      await screen.findByRole('heading', { name: 'Quote' });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Review delivery' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Review delivery' }));
+      await screen.findByRole('heading', { name: 'Confirm' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Confirm delivery' }));
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/customer/parcels/created-id', { replace: true }));
+      expect(createParcel.mock.calls[0][1]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

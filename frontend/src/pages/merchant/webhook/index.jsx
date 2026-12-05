@@ -47,6 +47,7 @@ import EmptyState from '../../../components/EmptyState';
 import ErrorState from '../../../components/ErrorState';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { formatDateTime } from '../../../utils/format';
+import { copyText } from '../../../utils/clipboard';
 import {
   getWebhook,
   saveWebhook,
@@ -216,7 +217,10 @@ export default function MerchantWebhookPage() {
         params.status = statusFilter;
       }
       const res = await listDeliveries(params);
-      if (res && res.content) {
+      if (Array.isArray(res?.items)) {
+        setDeliveries(res.items);
+        setTotalDeliveries(res.totalItems ?? res.items.length);
+      } else if (res && res.content) {
         setDeliveries(res.content);
         setTotalDeliveries(res.totalElements ?? res.content.length);
       } else if (Array.isArray(res)) {
@@ -367,11 +371,13 @@ export default function MerchantWebhookPage() {
     }
   };
 
-  const handleCopySecret = () => {
+  const handleCopySecret = async () => {
     if (displayedSecret) {
-      navigator.clipboard.writeText(displayedSecret);
-      setCopiedSecret(true);
-      setTimeout(() => setCopiedSecret(false), 2000);
+      const copied = await copyText(displayedSecret);
+      if (copied) {
+        setCopiedSecret(true);
+        setTimeout(() => setCopiedSecret(false), 2000);
+      }
     }
   };
 
@@ -509,9 +515,6 @@ export default function MerchantWebhookPage() {
         <CardContent sx={{ p: { xs: 2, md: 3 } }}>
           <Typography variant="h6" sx={{ fontWeight: 700, color: tokens.palette.text, mb: 1 }}>
             Configuration & Secret
-          </Typography>
-          <Typography variant="body2" sx={{ color: tokens.palette.mutedText, mb: 3 }}>
-            SwiftDrop delivers HMAC-SHA256 signed JSON payloads to your HTTPS endpoint when parcel statuses change.
           </Typography>
 
           {initialLoading ? (

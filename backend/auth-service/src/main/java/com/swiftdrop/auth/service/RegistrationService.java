@@ -38,7 +38,7 @@ public class RegistrationService {
      * Password complexity: at least one uppercase, one lowercase, one digit, one special char.
      */
     private static final Pattern PASSWORD_COMPLEXITY =
-            Pattern.compile("^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[^A-Za-z\\d]).{10,64}$");
+            Pattern.compile("^(?=.*[A-Z])(?=.*[a-z])(?=.*\\d)(?=.*[^A-Za-z\\d]).{8,64}$");
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -147,7 +147,7 @@ public class RegistrationService {
     void validatePassword(String password, String normalisedEmail) {
         if (!PASSWORD_COMPLEXITY.matcher(password).matches()) {
             throw new PasswordPolicyException(
-                    "Password must be 10–64 characters and contain at least one uppercase letter, " +
+                    "Password must be 8–64 characters and contain at least one uppercase letter, " +
                             "lowercase letter, digit, and special character.");
         }
 

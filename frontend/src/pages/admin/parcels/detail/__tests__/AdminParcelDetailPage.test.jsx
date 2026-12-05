@@ -7,6 +7,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from '@mui/material/styles';
 import { theme } from '../../../../../theme/theme';
 import * as parcelsApi from '../../../../../api/adminParcels';
+import * as deliveryApi from '../../../../../api/adminDelivery';
+import * as trackingApi from '../../../../../api/tracking';
 import AdminParcelDetailPage from '../index.jsx';
 import { cancelSchema, failSchema } from '../ParcelActionDialogs.jsx';
 
@@ -14,6 +16,8 @@ import { cancelSchema, failSchema } from '../ParcelActionDialogs.jsx';
 vi.setConfig({ testTimeout: 20000 });
 
 vi.mock('../../../../../api/adminParcels');
+vi.mock('../../../../../api/adminDelivery');
+vi.mock('../../../../../api/tracking');
 vi.mock('../../../../courier/components/ProofViewer.jsx', () => ({
   ProofViewer: ({ parcelId }) => <div>Proof viewer for {parcelId}</div>,
 }));
@@ -62,9 +66,28 @@ describe('TST-040 Member #5 admin parcel detail (FR-PAR-011, FR-PAR-012)', () =>
   beforeEach(() => {
     vi.clearAllMocks();
     parcelsApi.getAdminParcel.mockResolvedValue(detail());
+    trackingApi.getTimeline.mockResolvedValue({
+      parcelId: 'p-1',
+      trackingNumber: 'SD-20260101-ABCD',
+      status: 'CREATED',
+      history: [
+        { sequence: 1, toStatus: 'CREATED', at: '2026-03-01T18:45:00Z', actorRole: 'MERCHANT' },
+      ],
+    });
+    deliveryApi.getDelivery.mockResolvedValue({
+      parcelId: 'p-1',
+      trackingNumber: 'SD-20260101-ABCD',
+      status: 'CREATED',
+      courier: { id: 'c-1', fullName: 'Kamal Silva', vehicleType: 'MOTORBIKE', vehicleNumber: 'WP-CAA-1234' },
+      assignedAt: '2026-03-01T19:05:00Z',
+      assignments: [
+        { courierId: 'c-0', courierName: 'Nimal Perera', assignedAt: '2026-03-01T18:50:00Z', unassignedAt: '2026-03-01T19:05:00Z' },
+        { courierId: 'c-1', courierName: 'Kamal Silva', assignedAt: '2026-03-01T19:05:00Z', unassignedAt: null },
+      ],
+    });
   });
 
-  it('shows the parcel with contacts, fee, owner ids and placeholders for sections not available yet', async () => {
+  it('shows the parcel with contacts, fee, owner ids, real timeline and delivery assignment details', async () => {
     renderPage();
     expect(await screen.findByRole('heading', { name: 'SD-20260101-ABCD' })).toBeInTheDocument();
     expect(screen.getByText('Nimal')).toBeInTheDocument();
@@ -72,8 +95,33 @@ describe('TST-040 Member #5 admin parcel detail (FR-PAR-011, FR-PAR-012)', () =>
     expect(screen.getByText('LKR 800.00')).toBeInTheDocument();
     expect(screen.getByText('m-9')).toBeInTheDocument();
     expect(screen.getByText('ORD-77')).toBeInTheDocument();
-    expect(screen.getByText('Timeline not available yet')).toBeInTheDocument();
-    expect(screen.getByText('Delivery information not available yet')).toBeInTheDocument();
+
+    const timeline = await screen.findByRole('region', { name: 'Timeline' });
+    expect(await within(timeline).findByText('Created')).toBeInTheDocument();
+    expect(screen.queryByText('Timeline not available yet')).toBeNull();
+    expect(screen.queryByText('Delivery information not available yet')).toBeNull();
+
+    const delivery = screen.getByRole('region', { name: 'Delivery' });
+    expect(await within(delivery).findByText(/Kamal Silva.*MOTORBIKE.*WP-CAA-1234/)).toBeInTheDocument();
+    expect(within(delivery).getByText(/Nimal Perera/)).toBeInTheDocument();
+    expect(within(delivery).getByRole('link', { name: 'Reassign in Dispatch' })).toHaveAttribute('href', '/admin/dispatch');
+  });
+
+  it('renders unassigned delivery state, timeline failure reason, and error states cleanly', async () => {
+    trackingApi.getTimeline.mockResolvedValueOnce({
+      parcelId: 'p-1',
+      status: 'FAILED',
+      history: [
+        { sequence: 2, toStatus: 'FAILED', at: '2026-03-01T20:00:00Z', actorRole: 'COURIER', failureReasonLabel: 'Recipient not available' },
+      ],
+    });
+    deliveryApi.getDelivery.mockRejectedValueOnce({ status: 503, detail: 'Delivery unavailable' });
+    renderPage();
+
+    const timeline = await screen.findByRole('region', { name: 'Timeline' });
+    expect(await within(timeline).findByText('Recipient not available')).toBeInTheDocument();
+    const delivery = screen.getByRole('region', { name: 'Delivery' });
+    expect(await within(delivery).findByText('Delivery unavailable')).toBeInTheDocument();
   });
 
   it.each([

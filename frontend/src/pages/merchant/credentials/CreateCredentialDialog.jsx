@@ -17,6 +17,7 @@ import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import CheckOutlinedIcon from '@mui/icons-material/CheckOutlined';
 import { tokens } from '../../../theme/theme';
 import { createCredential } from '../../../api/merchantAccount';
+import { copyText } from '../../../utils/clipboard';
 import { applyServerErrors } from '../../../utils/format';
 
 /**
@@ -38,12 +39,7 @@ const NETWORK_ERROR = 'The server could not be reached. Please check your connec
 const inputSx = { '& .MuiOutlinedInput-root': { minHeight: tokens.controlHeight.standard } };
 
 async function writeToClipboard(text) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
+  return copyText(text);
 }
 
 function SecretField({ id, label, hint, value, copyLabel, copied, onCopy }) {

@@ -16,6 +16,7 @@ import com.swiftdrop.common.events.AuditEvents;
 import com.swiftdrop.common.events.EventTypes;
 import com.swiftdrop.common.events.OutboxService;
 import com.swiftdrop.common.events.data.CourierChangedData;
+import com.swiftdrop.common.util.PhoneNumberNormalizer;
 import com.swiftdrop.auth.users.client.DeliveryClient;
 import com.swiftdrop.auth.users.domain.CourierProfile;
 import com.swiftdrop.auth.users.domain.CourierProfileRepository;
@@ -141,9 +142,15 @@ public class AdminUserService {
             if (request.vehicleType() == null || !ALLOWED_VEHICLE_TYPES.contains(request.vehicleType().trim().toUpperCase())) {
                 throw new IllegalArgumentException("Vehicle type must be one of: " + ALLOWED_VEHICLE_TYPES);
             }
-            if (request.vehicleNumber() == null || request.vehicleNumber().trim().length() > 20) {
-                throw new IllegalArgumentException("Vehicle number must not exceed 20 characters");
+            if (request.vehicleNumber() == null || request.vehicleNumber().isBlank() || request.vehicleNumber().trim().length() > 20) {
+                throw new IllegalArgumentException("Vehicle number is required and must not exceed 20 characters");
             }
+        }
+
+        String normalizedPhone = null;
+        if (request.phone() != null && !request.phone().isBlank()) {
+            normalizedPhone = PhoneNumberNormalizer.normalize(request.phone())
+                    .orElseThrow(() -> new InvalidPhoneException(request.phone()));
         }
 
         String tempPassword = SecurePasswordGenerator.generateTemporaryPassword(email);
@@ -151,7 +158,7 @@ public class AdminUserService {
         User user = new User();
         user.setFullName(request.fullName().trim());
         user.setEmail(email);
-        user.setPhone(request.phone() != null && !request.phone().isBlank() ? request.phone().trim() : null);
+        user.setPhone(normalizedPhone);
         user.setPasswordHash(passwordEncoder.encode(tempPassword));
         user.setRole(targetRole);
         user.setStatus(UserStatus.ACTIVE);

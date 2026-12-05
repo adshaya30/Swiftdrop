@@ -11,6 +11,7 @@ import com.swiftdrop.common.error.FieldError;
 import com.swiftdrop.common.events.AuditEvents;
 import com.swiftdrop.common.events.EventTypes;
 import com.swiftdrop.common.events.OutboxService;
+import com.swiftdrop.common.events.data.ParcelCreatedData;
 import com.swiftdrop.common.events.data.ParcelStatusChangedData;
 import com.swiftdrop.common.security.CurrentUser;
 import com.swiftdrop.parcel.domain.Parcel;
@@ -118,23 +119,33 @@ public class ParcelTransitionService {
             throw e;
         }
 
-        // Outbox event: parcel.status.changed (SRS 3.5, FR-PAR-018, BR-28: staff note travels only here)
+        // Outbox event: parcel.status.changed (skip for PENDING_CONFIRMATION -> CANCELLED because parcel.created was never emitted)
         OwnerType ownerType = parcel.getCustomerId() != null ? OwnerType.CUSTOMER : OwnerType.MERCHANT;
-        outboxService.add(EventTypes.PARCEL_STATUS_CHANGED, new ParcelStatusChangedData(
-                parcel.getId(),
-                parcel.getTrackingNumber(),
-                newSequence,
-                previousStatus,
-                toStatus,
-                statusChangedAt,
-                command.actorUserId(),
-                actorRole,
-                command.note(),
-                command.failureReason(),
-                ownerType,
-                parcel.getCustomerId(),
-                parcel.getMerchantId(),
-                parcel.getMerchantReference()));
+        if (previousStatus == ParcelStatus.PENDING_CONFIRMATION && toStatus == ParcelStatus.CANCELLED) {
+            auditEvents.record(
+                    command.actorUserId(),
+                    actorRole,
+                    "MERCHANT_PENDING_ORDER_CANCELLED",
+                    "PARCEL",
+                    parcel.getId().toString(),
+                    Map.of("previousStatus", previousStatus.name(), "status", toStatus.name()));
+        } else {
+            outboxService.add(EventTypes.PARCEL_STATUS_CHANGED, new ParcelStatusChangedData(
+                    parcel.getId(),
+                    parcel.getTrackingNumber(),
+                    newSequence,
+                    previousStatus,
+                    toStatus,
+                    statusChangedAt,
+                    command.actorUserId(),
+                    actorRole,
+                    command.note(),
+                    command.failureReason(),
+                    ownerType,
+                    parcel.getCustomerId(),
+                    parcel.getMerchantId(),
+                    parcel.getMerchantReference()));
+        }
 
         return new TransitionResult(
                 parcel.getId(),
@@ -142,6 +153,86 @@ public class ParcelTransitionService {
                 parcel.getStatus(),
                 parcel.getStatusSequence(),
                 statusChangedAt);
+    }
+
+    /**
+     * Phase 5: Idempotently approves a merchant order waiting in PENDING_CONFIRMATION, moving it to CREATED
+     * and emitting parcel.created + parcel.status.changed + audit event.
+     */
+    @Transactional
+    public Parcel approvePendingOrder(UUID parcelId, CurrentUser user) {
+        if (user == null) {
+            throw new DomainException(ErrorCode.UNAUTHENTICATED, "Authentication required");
+        }
+        if (user.role() != Role.MERCHANT) {
+            throw new DomainException(ErrorCode.ACCESS_DENIED, "Access denied");
+        }
+        Parcel parcel = parcelAccessPolicy.requireAccessible(parcelId, user);
+        if (parcel.getStatus() == ParcelStatus.CREATED) {
+            return parcel;
+        }
+        if (parcel.getStatus() != ParcelStatus.PENDING_CONFIRMATION) {
+            throw new DomainException(ErrorCode.INVALID_STATUS_TRANSITION,
+                    "This parcel cannot be approved from " + parcel.getStatus() + ".");
+        }
+
+        Instant approvedAt = clock.instant();
+        int newSequence = parcel.getStatusSequence() + 1;
+        parcel.setStatusSequence(newSequence);
+        parcel.setStatus(ParcelStatus.CREATED);
+        try {
+            parcel = parcelRepository.saveAndFlush(parcel);
+        } catch (Exception e) {
+            if (isOptimisticLockingFailure(e)) {
+                throw new DomainException(ErrorCode.CONCURRENT_UPDATE,
+                        "The parcel was updated concurrently by another request. Please re-read and retry.");
+            }
+            throw e;
+        }
+
+        outboxService.add(EventTypes.PARCEL_CREATED, new ParcelCreatedData(
+                parcel.getId(),
+                parcel.getTrackingNumber(),
+                parcel.getStatus(),
+                OwnerType.MERCHANT,
+                parcel.getCustomerId(),
+                parcel.getMerchantId(),
+                parcel.getMerchantReference(),
+                parcel.getPickup().getDistrictCode(),
+                parcel.getPickup().getDistrictName(),
+                parcel.getOriginZone().getName(),
+                parcel.getDropoff().getDistrictCode(),
+                parcel.getDropoff().getDistrictName(),
+                parcel.getDestinationZone().getName(),
+                parcel.getPickup().getCity(),
+                parcel.getDropoff().getCity(),
+                parcel.getCreatedAt()));
+
+        outboxService.add(EventTypes.PARCEL_STATUS_CHANGED, new ParcelStatusChangedData(
+                parcel.getId(),
+                parcel.getTrackingNumber(),
+                newSequence,
+                ParcelStatus.PENDING_CONFIRMATION,
+                ParcelStatus.CREATED,
+                approvedAt,
+                user.userId(),
+                ActorRole.MERCHANT,
+                "Order approved by merchant",
+                null,
+                OwnerType.MERCHANT,
+                parcel.getCustomerId(),
+                parcel.getMerchantId(),
+                parcel.getMerchantReference()));
+
+        auditEvents.record(
+                user.userId(),
+                ActorRole.MERCHANT,
+                "MERCHANT_ORDER_APPROVED",
+                "PARCEL",
+                parcel.getId().toString(),
+                Map.of("previousStatus", ParcelStatus.PENDING_CONFIRMATION.name(),
+                        "status", ParcelStatus.CREATED.name()));
+        return parcel;
     }
 
     /**
@@ -260,6 +351,10 @@ public class ParcelTransitionService {
             return false;
         }
         return switch (from) {
+            case PENDING_CONFIRMATION -> switch (to) {
+                case CANCELLED -> actor == ActorRole.MERCHANT || actor == ActorRole.ADMIN;
+                default -> false;
+            };
             case CREATED -> switch (to) {
                 case PICKED_UP -> actor == ActorRole.COURIER;
                 case CANCELLED -> actor == ActorRole.CUSTOMER || actor == ActorRole.MERCHANT || actor == ActorRole.ADMIN;

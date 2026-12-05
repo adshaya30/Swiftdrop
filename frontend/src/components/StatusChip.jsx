@@ -8,9 +8,11 @@ import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import AddCircleOutlineIcon from '@mui/icons-material/AddCircleOutline';
 import Inventory2OutlinedIcon from '@mui/icons-material/Inventory2Outlined';
+import HourglassEmptyOutlinedIcon from '@mui/icons-material/HourglassEmptyOutlined';
 import { tokens } from '../theme/theme';
 
 const STATUS_ICONS = {
+  PENDING_CONFIRMATION: HourglassEmptyOutlinedIcon,
   CREATED: AddCircleOutlineIcon,
   PICKED_UP: Inventory2OutlinedIcon,
   IN_TRANSIT: LocalShippingOutlinedIcon,
