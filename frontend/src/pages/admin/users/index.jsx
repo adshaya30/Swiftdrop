@@ -30,7 +30,6 @@ import AddIcon from '@mui/icons-material/Add';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import BlockOutlinedIcon from '@mui/icons-material/BlockOutlined';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
-import LockResetOutlinedIcon from '@mui/icons-material/LockResetOutlined';
 import * as adminUsersApi from '../../../api/adminUsers';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { tokens } from '../../../theme/theme';
@@ -237,32 +236,6 @@ export default function AdminUsersPage() {
       },
     });
   };
-
-  // Reset Password handler
-  const handleResetPassword = (user) => {
-    setConfirmDialog({
-      open: true,
-      title: 'Reset Password',
-      message: `Reset password for ${user.fullName}? A new 16-character temporary password will be generated and all active sessions will be revoked.`,
-      confirmText: 'Reset Password',
-      isDestructive: true,
-      loading: false,
-      onConfirm: async () => {
-        setConfirmDialog((prev) => ({ ...prev, loading: true }));
-        try {
-          const res = await adminUsersApi.resetPassword(user.id);
-          setConfirmDialog((prev) => ({ ...prev, open: false, loading: false }));
-          setTempPassword(res.temporaryPassword);
-          loadUsers();
-        } catch (err) {
-          setConfirmDialog((prev) => ({ ...prev, open: false, loading: false }));
-          setServerError(err.detail || 'Failed to reset password.');
-        }
-      },
-    });
-  };
-
-  // Reset Password handler end
 
   return (
     <Box sx={{ p: { xs: 2, sm: 3, md: 4 } }}>
@@ -482,14 +455,6 @@ export default function AdminUsersPage() {
                               Activate
                             </Button>
                           )}
-
-                          {u.authProvider !== 'GOOGLE' && (
-                            <Tooltip title="Reset Password">
-                              <IconButton size="small" aria-label={`Reset password for ${u.fullName}`} onClick={() => handleResetPassword(u)}>
-                                <LockResetOutlinedIcon fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
-                          )}
                         </Box>
                       </TableCell>
                     </TableRow>
@@ -595,7 +560,7 @@ export default function AdminUsersPage() {
       {/* One-time Temporary Password Dialog */}
       <TempPasswordDialog tempPassword={tempPassword} onClose={() => setTempPassword(null)} />
 
-      {/* Confirmation Dialog for Deactivate / Activate / Reset Password */}
+      {/* Confirmation Dialog for Deactivate / Activate */}
       <ConfirmDialog
         open={confirmDialog.open}
         title={confirmDialog.title}
