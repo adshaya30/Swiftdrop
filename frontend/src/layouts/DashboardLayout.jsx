@@ -23,6 +23,10 @@ import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
 import LockResetOutlinedIcon from '@mui/icons-material/LockResetOutlined';
 import WebhookOutlinedIcon from '@mui/icons-material/WebhookOutlined';
+import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
+import MapOutlinedIcon from '@mui/icons-material/MapOutlined';
+import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined';
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined';
 import { tokens } from '../theme/theme';
 import { useAuth } from '../context/AuthContext';
 import logoImg from '../assets/logo-white.png';
@@ -63,6 +67,10 @@ export function DashboardLayout() {
         { label: 'Users', path: '/admin/users', icon: PeopleOutlinedIcon },
         { label: 'Merchants', path: '/admin/merchants', icon: StoreOutlinedIcon },
         { label: 'Parcels', path: '/admin/parcels', icon: LocalShippingOutlinedIcon },
+        { label: 'Reports', path: '/admin/reports', icon: AssessmentOutlinedIcon },
+        { label: 'Zones', path: '/admin/zones', icon: MapOutlinedIcon },
+        { label: 'Pricing', path: '/admin/pricing', icon: PaymentsOutlinedIcon },
+        { label: 'Audit Logs', path: '/admin/audit-logs', icon: ReceiptLongOutlinedIcon },
       ];
     } else if (role === 'MERCHANT') {
       return [
